@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Лесоруб — 3D-симулятор</title>
+  <script type="module" crossorigin src="./assets/index-CWDRE55Q.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BVxceMtm.css">
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <div id="hud">
+    <div id="topleft">
+      <div id="money">0 ₽</div>
+      <div id="prestige"></div>
+    </div>
+    <div id="combo" class="hidden"></div>
+    <div id="inv"></div>
+    <div id="axe">
+      <div id="axeName"></div>
+      <div class="bar"><div id="axeFill" class="fill"></div></div>
+    </div>
+    <div id="crosshair"></div>
+    <div id="promptBox">
+      <div id="prompt"></div>
+      <div id="promptSub"></div>
+      <div id="progress" class="bar hidden"><div class="fill"></div></div>
+    </div>
+    <div id="vehicle" class="hidden"></div>
+    <div id="toasts"></div>
+    <div id="popups"></div>
+  </div>
+
+  <div id="menu" class="overlay">
+    <div class="panel">
+      <h1>🪓 Лесоруб</h1>
+      <p class="tag">Рубка → переработка → продажа → апгрейд</p>
+      <div class="btnRow">
+        <button id="playBtn" class="big">Играть</button>
+        <button id="fsBtn" class="small">⛶ Во весь экран [F]</button>
+      </div>
+      <div id="touchNote" class="hidden">Игра рассчитана на ПК: нужны клавиатура и мышь.</div>
+      <details id="gfx">
+        <summary>⚙️ Графика и управление</summary>
+        <div class="gfxGrid">
+          <label>Разрешение <select id="optRes"></select></label>
+          <label>Тени <select id="optShadows"></select></label>
+          <label>Дальность прорисовки <select id="optDist"></select></label>
+          <label>Поле зрения <span id="fovVal"></span><input id="optFov" type="range" min="60" max="100" step="1" /></label>
+          <label>Чувствительность мыши <span id="sensVal"></span><input id="optSens" type="range" min="0.3" max="2.5" step="0.05" /></label>
+          <label>Масштаб интерфейса <select id="optUi">
+            <option value="auto">Авто (по высоте экрана)</option>
+            <option value="0.8">80%</option><option value="1">100%</option>
+            <option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option>
+          </select></label>
+        </div>
+        <div id="gfxInfo"></div>
+      </details>
+      <div class="controls">
+        <div><b>WASD</b> ходьба · <b>Shift</b> бег · <b>Пробел</b> прыжок · <b>C</b> присед</div>
+        <div><b>Мышь</b> обзор · <b>ЛКМ</b> (удерживать) рубить · <b>E</b> действие</div>
+        <div><b>Q</b> бросить предмет · <b>M</b> магазин · <b>F</b> полный экран · <b>Tab</b> / <b>Esc</b> курсор</div>
+      </div>
+      <div class="howto">
+        Срубите берёзу, обрубите ветки и распилите ствол на брёвна. Отнесите брёвна на
+        <b>пилораму</b>, заберите доски и продайте их на <b>приёмке</b>. На деньги покупайте
+        топоры, тачки, пикап, станки и новые участки леса.
+      </div>
+      <div id="stats"></div>
+      <button id="resetBtn" class="danger small">Сбросить прогресс</button>
+    </div>
+  </div>
+
+  <div id="shop" class="overlay hidden">
+    <div class="panel wide">
+      <div class="shopHead">
+        <h2>🛒 Магазин</h2>
+        <div id="shopMoney"></div>
+        <button id="shopClose" class="small">Закрыть [M]</button>
+      </div>
+      <div id="shopList"></div>
+      <div id="priceList"></div>
+      <div id="prestigeBox"></div>
+    </div>
+  </div>
+
+  <div id="prestigeModal" class="overlay hidden">
+    <div class="panel">
+      <h2>⭐ Новая смена</h2>
+      <p>Деньги и улучшения обнулятся. Цены продажи навсегда вырастут на 25%, и вы получите постоянный бонус на выбор:</p>
+      <div id="bonusList"></div>
+      <button id="prestigeCancel" class="small">Отмена</button>
+    </div>
+  </div>
+
+</body>
+</html>
