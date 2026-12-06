@@ -15,14 +15,14 @@ import { Player } from './player.js';
 import { ViewModel } from './viewmodel.js';
 import { NpcManager } from './npc.js';
 import { UI } from './ui.js';
+import { settings, pixelRatio, uiScale, SHADOW_OPTIONS, DIST_OPTIONS } from './settings.js';
 import { segSegDist2, clamp, fmtMoney } from './math.js';
 
 class Game {
   constructor() {
     this.state = state;
     const canvas = document.getElementById('game');
-    const renderer = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true }));
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    const renderer = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.autoClear = false;
@@ -76,17 +76,44 @@ class Game {
     window.addEventListener('resize', () => this.resize());
     window.addEventListener('beforeunload', () => save());
     document.addEventListener('visibilitychange', () => document.hidden && save());
-    this.resize();
+    this.applySettings();
     if (!state.stats.felled && !state.money) {
       setTimeout(() => this.ui.toast('Подойдите к берёзе (на север) и зажмите ЛКМ, чтобы рубить', 'info'), 800);
     }
     renderer.setAnimationLoop(() => this.frame());
   }
 
+  /** Применить настройки графики (вызывается при старте, ресайзе и смене опций). */
+  applySettings() {
+    const sh = SHADOW_OPTIONS.find((o) => o.id === settings.shadows) || SHADOW_OPTIONS[2];
+    const on = sh.size > 0;
+    this.renderer.shadowMap.enabled = on;
+    this.sun.castShadow = on;
+    if (on && this.sun.shadow.mapSize.x !== sh.size) {
+      this.sun.shadow.mapSize.set(sh.size, sh.size);
+      this.sun.shadow.map?.dispose();
+      this.sun.shadow.map = null;
+    }
+    const half = sh.size >= 4096 ? 65 : 45;
+    const sc = this.sun.shadow.camera;
+    sc.left = sc.bottom = -half;
+    sc.right = sc.top = half;
+    sc.updateProjectionMatrix();
+    this.scene.traverse((o) => o.material && (o.material.needsUpdate = true));
+    const d = DIST_OPTIONS.find((o) => o.id === settings.dist) || DIST_OPTIONS[1];
+    this.scene.fog.near = d.fog * 0.25;
+    this.scene.fog.far = d.fog;
+    this.camera.far = d.fog + 40;
+    this.camera.fov = +settings.fov;
+    this.resize();
+  }
+
   resize() {
     const w = window.innerWidth;
     const h = window.innerHeight;
+    this.renderer.setPixelRatio(pixelRatio());
     this.renderer.setSize(w, h, false);
+    document.documentElement.style.setProperty('--ui', uiScale().toFixed(3));
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.view.resize(w / h);

@@ -5,6 +5,7 @@ import { heightAt } from './terrain.js';
 import { stackItems, itemLabel } from './items.js';
 import { MARKET_POS } from './world.js';
 import { clamp, fmtMoney } from './math.js';
+import { settings } from './settings.js';
 
 const M = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.7, flatShading: true, ...extra });
 
@@ -119,8 +120,9 @@ export class Truck {
       else this.speed *= Math.exp(-0.6 * dt);
       if (brake) this.speed *= Math.exp(-4 * dt);
       this.speed = clamp(this.speed, -TRUCK.reverse, TRUCK.maxSpeed);
-      this.lookYaw = clamp(this.lookYaw - input.dx * 0.0022, -2.2, 2.2);
-      this.lookPitch = clamp(this.lookPitch - input.dy * 0.0022, -1.1, 0.8);
+      const k = 0.0022 * settings.sens;
+      this.lookYaw = clamp(this.lookYaw - input.dx * k, -2.2, 2.2);
+      this.lookPitch = clamp(this.lookPitch - input.dy * k, -1.1, 0.8);
     } else {
       this.speed *= Math.exp(-5 * dt);
       if (Math.abs(this.speed) < 0.05) this.speed = 0;

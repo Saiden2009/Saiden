@@ -3,6 +3,7 @@ import { RUN } from './config.js';
 import { lvl, bonus } from './state.js';
 import { heightAt, BOUNDS } from './terrain.js';
 import { clamp } from './math.js';
+import { settings } from './settings.js';
 
 const RADIUS = 0.35;
 
@@ -36,8 +37,9 @@ export class Player {
     let run = false;
     let crouch = false;
     if (input) {
-      this.yaw -= input.dx * 0.0022;
-      this.pitch = clamp(this.pitch - input.dy * 0.0022, -1.5, 1.5);
+      const k = 0.0022 * settings.sens;
+      this.yaw -= input.dx * k;
+      this.pitch = clamp(this.pitch - input.dy * k, -1.5, 1.5);
       if (input.down('KeyW') || input.down('ArrowUp')) mz += 1;
       if (input.down('KeyS') || input.down('ArrowDown')) mz -= 1;
       if (input.down('KeyD') || input.down('ArrowRight')) mx += 1;

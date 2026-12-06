@@ -34,11 +34,31 @@
     <div class="panel">
       <h1>🪓 Лесоруб</h1>
       <p class="tag">Рубка → переработка → продажа → апгрейд</p>
-      <button id="playBtn" class="big">Играть</button>
+      <div class="btnRow">
+        <button id="playBtn" class="big">Играть</button>
+        <button id="fsBtn" class="small">⛶ Во весь экран [F]</button>
+      </div>
+      <div id="touchNote" class="hidden">Игра рассчитана на ПК: нужны клавиатура и мышь.</div>
+      <details id="gfx">
+        <summary>⚙️ Графика и управление</summary>
+        <div class="gfxGrid">
+          <label>Разрешение <select id="optRes"></select></label>
+          <label>Тени <select id="optShadows"></select></label>
+          <label>Дальность прорисовки <select id="optDist"></select></label>
+          <label>Поле зрения <span id="fovVal"></span><input id="optFov" type="range" min="60" max="100" step="1" /></label>
+          <label>Чувствительность мыши <span id="sensVal"></span><input id="optSens" type="range" min="0.3" max="2.5" step="0.05" /></label>
+          <label>Масштаб интерфейса <select id="optUi">
+            <option value="auto">Авто (по высоте экрана)</option>
+            <option value="0.8">80%</option><option value="1">100%</option>
+            <option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option>
+          </select></label>
+        </div>
+        <div id="gfxInfo"></div>
+      </details>
       <div class="controls">
         <div><b>WASD</b> ходьба · <b>Shift</b> бег · <b>Пробел</b> прыжок · <b>C</b> присед</div>
         <div><b>Мышь</b> обзор · <b>ЛКМ</b> (удерживать) рубить · <b>E</b> действие</div>
-        <div><b>Q</b> бросить предмет · <b>M</b> магазин · <b>Tab</b> / <b>Esc</b> курсор</div>
+        <div><b>Q</b> бросить предмет · <b>M</b> магазин · <b>F</b> полный экран · <b>Tab</b> / <b>Esc</b> курсор</div>
       </div>
       <div class="howto">
         Срубите берёзу, обрубите ветки и распилите ствол на брёвна. Отнесите брёвна на

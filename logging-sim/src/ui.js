@@ -1,6 +1,7 @@
 import { UPGRADES, AXE, CARRY, RUN, TRUCK, WOODS, ITEMS, PRESTIGE } from './config.js';
 import { state, lvl, bonus, priceMult, itemValue, resetAll, startNewShift } from './state.js';
 import { fmtMoney } from './math.js';
+import { settings, saveSettings, RES_OPTIONS, SHADOW_OPTIONS, DIST_OPTIONS, pixelRatio } from './settings.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -32,6 +33,11 @@ export class UI {
         b.textContent = 'Сбросить прогресс';
       }, 3000);
     };
+    $('fsBtn').onclick = () => this.toggleFullscreen();
+    this._initSettings();
+    if (matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches) {
+      $('touchNote').classList.remove('hidden');
+    }
     $('shopClose').onclick = () => this.closeShop();
     $('prestigeCancel').onclick = () => {
       this.prestigeOpen = false;
@@ -57,6 +63,10 @@ export class UI {
         this.closeShop(false);
         return true;
       }
+      if (e.code === 'KeyF') {
+        this.toggleFullscreen();
+        return true;
+      }
       if (e.code === 'Tab') {
         game.input.unlock();
         return true;
@@ -64,6 +74,53 @@ export class UI {
       return false;
     };
     this.lastLocked = null;
+  }
+
+  toggleFullscreen() {
+    const el = document.documentElement;
+    if (document.fullscreenElement) {
+      document.exitFullscreen?.();
+    } else {
+      const p = el.requestFullscreen?.({ navigationUI: 'hide' });
+      // после входа в полноэкранный режим снова захватываем мышь, если игра шла
+      p?.then(() => this.game.ui.modalOpen() || this.game.input.lock()).catch(() => this.toast('Браузер не разрешил полноэкранный режим — нажмите F11', 'warn'));
+    }
+  }
+
+  _initSettings() {
+    const g = this.game;
+    const fill = (sel, opts, val) => {
+      sel.innerHTML = opts.map((o) => `<option value="${o.id}">${o.name}</option>`).join('');
+      sel.value = val;
+    };
+    const res = $('optRes'), sh = $('optShadows'), dist = $('optDist'), fov = $('optFov'), sens = $('optSens'), ui = $('optUi');
+    fill(res, RES_OPTIONS, settings.res);
+    fill(sh, SHADOW_OPTIONS, settings.shadows);
+    fill(dist, DIST_OPTIONS, settings.dist);
+    fov.value = settings.fov;
+    sens.value = settings.sens;
+    ui.value = settings.ui;
+    const info = () => {
+      $('fovVal').textContent = settings.fov + '°';
+      $('sensVal').textContent = '×' + (+settings.sens).toFixed(2);
+      const pr = pixelRatio();
+      $('gfxInfo').textContent = `Окно ${innerWidth}×${innerHeight}, рендер ${Math.round(innerWidth * pr)}×${Math.round(innerHeight * pr)}`;
+    };
+    const apply = () => {
+      settings.res = res.value;
+      settings.shadows = sh.value;
+      settings.dist = dist.value;
+      settings.fov = +fov.value;
+      settings.sens = +sens.value;
+      settings.ui = ui.value;
+      saveSettings();
+      g.applySettings();
+      info();
+    };
+    [res, sh, dist, ui].forEach((el) => el.addEventListener('change', apply));
+    [fov, sens].forEach((el) => el.addEventListener('input', apply));
+    window.addEventListener('resize', info);
+    info();
   }
 
   modalOpen() {
