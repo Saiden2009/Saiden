@@ -21,8 +21,16 @@ export class UI {
       game.sfx.init();
       game.input.lock();
     };
-    $('resetBtn').onclick = () => {
-      if (confirm('Удалить сохранение и начать заново?')) resetAll();
+    // confirm() блокируется в песочнице iframe — подтверждение повторным нажатием
+    $('resetBtn').onclick = (e) => {
+      const b = e.currentTarget;
+      if (b.dataset.armed) return resetAll();
+      b.dataset.armed = '1';
+      b.textContent = 'Точно сбросить? Нажмите ещё раз';
+      setTimeout(() => {
+        delete b.dataset.armed;
+        b.textContent = 'Сбросить прогресс';
+      }, 3000);
     };
     $('shopClose').onclick = () => this.closeShop();
     $('prestigeCancel').onclick = () => {
