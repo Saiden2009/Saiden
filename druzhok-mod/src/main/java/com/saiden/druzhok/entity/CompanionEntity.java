@@ -75,7 +75,13 @@ import com.saiden.druzhok.RespawnState;
 import com.saiden.druzhok.chat.ChatHandler;
 import com.saiden.druzhok.chat.Order;
 import com.saiden.druzhok.entity.goal.GoHomeGoal;
+import com.saiden.druzhok.speech.BoryaLines;
 import com.saiden.druzhok.speech.Speech;
+import com.saiden.druzhok.speech.TopicLines;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
 import com.saiden.druzhok.speech.Topic;
 import net.minecraft.block.BedBlock;
 import net.minecraft.block.enums.BedPart;
@@ -135,6 +141,11 @@ public class CompanionEntity extends TameableEntity {
     @Nullable
     private Boolean wasRaining;
     private boolean dozing;
+    private boolean wasInWater;
+    private int fireTalkCooldown;
+    private int ownerStareTicks;
+    /** Каких зверей Дружок уже обсуждал недавно (id типа → тик мира, когда можно снова). */
+    private final Map<String, Long> animalTalkAt = new java.util.HashMap<>();
     @Nullable
     private Item favoriteFood;
     @Nullable
@@ -463,7 +474,7 @@ public class CompanionEntity extends TameableEntity {
             if (!rest.isEmpty()) player.getInventory().offerOrDrop(rest);
         }
         playSound(SoundEvents.ITEM_ARMOR_EQUIP_GENERIC.value(), 1.0f, 1.0f);
-        say(Topic.ARMOR_NEW, false);
+        sayWith(Topic.ARMOR_NEW, false, gearTags(stack), Map.of());
         return true;
     }
 
@@ -949,6 +960,7 @@ public class CompanionEntity extends TameableEntity {
         if (ownerHurtCooldown > 0) ownerHurtCooldown--;
         if (shareFoodCooldown > 0) shareFoodCooldown--;
         if (creeperWarnCooldown > 0) creeperWarnCooldown--;
+        if (fireTalkCooldown > 0) fireTalkCooldown--;
         if (greetDelay > 0 && --greetDelay == 0 && greetTopic != null) {
             say(greetTopic, false);
             greetTopic = null;
@@ -1064,7 +1076,21 @@ public class CompanionEntity extends TameableEntity {
 
     /** Сказать реплику на тему (всегда), сбрасывает паузу между «фоновыми» репликами. */
     public void say(Topic topic, boolean toOwnerChat, Object... args) {
-        sayText(topic.line(random, args), toOwnerChat);
+        sayWith(topic, toOwnerChat, Set.of(), Map.of(), args);
+    }
+
+    /**
+     * Реплика на тему с дополнительными условиями и плейсхолдерами для реплик Бори.
+     * Русскоязычные игроки в 3 случаях из 4 слышат реплику Бори, если она подходит.
+     */
+    public void sayWith(Topic topic, boolean toOwnerChat, Set<String> extra, Map<String, String> vars, Object... args) {
+        BoryaLines.Picked borya = null;
+        List<String> groups = TopicLines.groupsFor(topic);
+        if (!groups.isEmpty() && random.nextInt(4) != 0) {
+            borya = BoryaLines.pickAny(groups, random, lineConditions(extra), vars, hunger);
+        }
+        ambientCooldown = Math.max(ambientCooldown, 200);
+        Speech.say(this, topic.line(random, args), borya, toOwnerChat);
     }
 
     public void sayText(Text text, boolean toOwnerChat) {
@@ -1074,10 +1100,140 @@ public class CompanionEntity extends TameableEntity {
 
     /** Фоновая реплика: не чаще раза в 30 секунд, чтобы не болтал без умолку. */
     public boolean sayAmbient(Topic topic, Object... args) {
+        return sayAmbientWith(topic, Set.of(), Map.of(), args);
+    }
+
+    public boolean sayAmbientWith(Topic topic, Set<String> extra, Map<String, String> vars, Object... args) {
         if (ambientCooldown > 0) return false;
-        say(topic, false, args);
+        sayWith(topic, false, extra, vars, args);
         ambientCooldown = 600;
         return true;
+    }
+
+    /**
+     * Реплика только из файлов Бори (новые сценки без своей строки у Дружка). Её видят русскоязычные игроки.
+     *
+     * @param ambient уважать паузу между фоновыми репликами
+     */
+    public boolean sayBorya(String group, boolean ambient, Set<String> extra, Map<String, String> vars) {
+        if (ambient && ambientCooldown > 0) return false;
+        BoryaLines.Picked borya = BoryaLines.pick(group, random, lineConditions(extra), vars, hunger);
+        if (borya == null) return false;
+        Speech.say(this, null, borya, false);
+        ambientCooldown = Math.max(ambientCooldown, ambient ? 600 : 200);
+        return true;
+    }
+
+    /** Что сейчас верно для выбора реплик Бори: уверенность, время, место, враги рядом. */
+    private Set<String> lineConditions(Set<String> extra) {
+        Set<String> c = new HashSet<>(extra);
+        int level = getCompanionLevel();
+        c.add(level <= 3 ? "неуверенный" : level <= 6 ? "нейтральный" : "уверенный");
+        c.add(isSleeping() ? "сонный" : "бодрый");
+        World world = getWorld();
+        BlockPos pos = getBlockPos();
+        if (world.getLightLevel(pos) < 7) c.add("в темноте");
+        c.add(isTouchingWater() ? "в воде" : "на суше");
+        if (!isWet()) c.add("сухой");
+        if (pos.getY() > 100) c.add("высоко");
+        if (world.getMoonPhase() == 0) c.add("полнолуние");
+        boolean snowy = world.getBiome(pos).value().isCold(pos);
+        c.add(snowy ? "в снегу" : "не в снегу");
+        if (isHomeInThisWorld() && pos.isWithinDistance(homePos, 24)) c.add("у дома");
+        if (getOwner() instanceof PlayerEntity owner && owner.getWorld() == world && squaredDistanceTo(owner) < 12 * 12) {
+            c.add("вместе");
+        }
+        LivingEntity target = getTarget();
+        if (target != null) {
+            String mob = mobTag(target);
+            if (mob != null) c.add(mob);
+        }
+        int hostiles = world.getEntitiesByClass(HostileEntity.class, getBoundingBox().expand(16), Entity::isAlive).size();
+        if (hostiles == 1) c.add("один злой");
+        if (hostiles >= 2) {
+            c.add("много злых");
+            c.add("много");
+        }
+        ItemStack hand = getMainHandStack();
+        if (hand.isEmpty()) c.add("кулаки");
+        else if (hand.getItem() instanceof SwordItem) c.add("меч");
+        else if (hand.isIn(ItemTags.AXES)) c.add("топор");
+        else if (hand.getItem() instanceof BowItem) c.add("лук");
+        else if (hand.getItem() instanceof CrossbowItem) c.add("арбалет");
+        return c;
+    }
+
+    /** Как Боря называет моба в условиях реплик. */
+    @Nullable
+    public static String mobTag(Entity entity) {
+        String id = net.minecraft.registry.Registries.ENTITY_TYPE.getId(entity.getType()).getPath();
+        return switch (id) {
+            case "zombie", "husk", "zombie_villager" -> "зомби";
+            case "drowned" -> "утопленник";
+            case "skeleton", "stray", "bogged", "wither_skeleton" -> "скелет";
+            case "spider", "cave_spider" -> "паук";
+            case "creeper" -> "крипер";
+            case "witch" -> "ведьма";
+            case "pillager", "vindicator", "ravager" -> "разбойник";
+            case "evoker" -> "вызыватель";
+            case "enderman" -> "эндермен";
+            case "phantom" -> "фантом";
+            case "slime", "magma_cube" -> "слизень";
+            default -> entity instanceof HostileEntity ? null : "зверь";
+        };
+    }
+
+    /** Условия для реплик про новую вещь: материал и вид. */
+    private static Set<String> gearTags(ItemStack stack) {
+        Set<String> c = new HashSet<>();
+        String id = net.minecraft.registry.Registries.ITEM.getId(stack.getItem()).getPath();
+        if (id.startsWith("leather_")) c.add("кожаная");
+        if (id.startsWith("chainmail_")) c.add("кольчужная");
+        if (id.startsWith("iron_")) Collections.addAll(c, "железная", "железный");
+        if (id.startsWith("golden_")) Collections.addAll(c, "золотая", "золотой");
+        if (id.startsWith("diamond_")) Collections.addAll(c, "алмазная", "алмазный");
+        if (id.startsWith("netherite_")) Collections.addAll(c, "незеритовая", "незеритовый");
+        if (id.startsWith("wooden_")) c.add("деревянный");
+        if (id.startsWith("stone_")) c.add("каменный");
+        if (stack.getItem() instanceof ShieldItem) c.add("щит");
+        if (stack.getItem() instanceof BowItem) c.add("лук");
+        if (stack.getItem() instanceof CrossbowItem) c.add("арбалет");
+        if (stack.getItem() instanceof ArmorItem) c.add("броня");
+        return c;
+    }
+
+    /** Нашёл ценную руду: Боря называет её и говорит, где она. */
+    public void sayOreFound(BlockPos orePos, BlockState state) {
+        String path = net.minecraft.registry.Registries.BLOCK.getId(state.getBlock()).getPath();
+        String tag = null;
+        String name = null;
+        if (path.contains("diamond")) { tag = "алмаз"; name = "алмазы"; }
+        else if (path.contains("emerald")) { tag = "изумруд"; name = "изумруд"; }
+        else if (path.contains("gold")) { tag = "золото"; name = "золото"; }
+        else if (path.contains("iron")) { tag = "железо"; name = "железо"; }
+        else if (path.contains("lapis")) { tag = "лазурит"; name = "лазурит"; }
+        else if (path.contains("redstone")) { tag = "красная пыль"; name = "красная пыль"; }
+        else if (path.contains("coal")) { tag = "уголь"; name = "уголь"; }
+        else if (path.contains("copper")) { name = "медь"; }
+        else if (path.contains("quartz")) { name = "кварц"; }
+        else if (path.contains("debris")) { name = "древние обломки"; }
+        Set<String> extra = tag != null ? Set.of(tag) : Set.of();
+        Map<String, String> vars = name != null ? Map.of("руда", name, "где", whereIs(orePos)) : Map.of();
+        sayAmbientWith(Topic.ORE_FOUND, extra, vars, state.getBlock().getName());
+    }
+
+    /** «Вон там», «слева», «внизу»… — где точка относительно Дружка. */
+    private String whereIs(BlockPos pos) {
+        double dx = pos.getX() + 0.5 - getX();
+        double dy = pos.getY() + 0.5 - getEyeY();
+        double dz = pos.getZ() + 0.5 - getZ();
+        if (dy < -2.5 && Math.abs(dy) > Math.hypot(dx, dz)) return "внизу";
+        if (dy > 2.5 && dy > Math.hypot(dx, dz)) return "наверху";
+        double angle = Math.toDegrees(Math.atan2(dz, dx)) - 90.0 - getYaw();
+        angle = MathHelper.wrapDegrees(angle);
+        if (Math.abs(angle) < 45) return "впереди";
+        if (Math.abs(angle) > 135) return "сзади";
+        return angle > 0 ? "справа" : "слева";
     }
 
     public boolean customNameMatches(String normalizedText) {
@@ -1093,6 +1249,10 @@ public class CompanionEntity extends TameableEntity {
         super.setTarget(target);
         if (!getWorld().isClient && target instanceof HostileEntity && old == null) {
             if (isSleeping()) wakeUp();
+            if (getOwner() instanceof PlayerEntity owner && target instanceof MobEntity mob && mob.getTarget() == owner
+                    && random.nextBoolean() && sayBorya("fight_help", true, Set.of(), Map.of())) {
+                return;
+            }
             sayAmbient(Topic.FIGHT_START);
         }
     }
@@ -1264,6 +1424,8 @@ public class CompanionEntity extends TameableEntity {
             if (!night && wasNight) sayAmbient(Topic.MORNING);
         }
         if (wasRaining != null && raining && !wasRaining && isTamed()) sayAmbient(Topic.RAIN);
+        if (wasRaining != null && !raining && wasRaining && isTamed()) sayBorya("rain_end", true, Set.of(), Map.of());
+        tickBoryaScenes(world);
         wasNight = night;
         wasRaining = raining;
 
@@ -1321,11 +1483,83 @@ public class CompanionEntity extends TameableEntity {
             }
         }
 
-        // просто болтает
+        // хозяин долго смотрит на Дружка
+        if (distSq < 8 * 8 && isLookedAtBy(owner)) {
+            if (++ownerStareTicks == 4) sayBorya("stare", true, Set.of(), Map.of());
+        } else {
+            ownerStareTicks = 0;
+        }
+
+        // просто болтает: мысли вслух, солнце и луна, звери вокруг
         if (getMode() == CompanionMode.FOLLOW && distSq < 12 * 12 && getTarget() == null
                 && random.nextInt(240) == 0) {
-            sayAmbient(Topic.IDLE);
+            if (!talkAboutAnimal(world)) {
+                int roll = random.nextInt(4);
+                boolean spoke = false;
+                if (roll == 0 && world.isSkyVisible(getBlockPos())) {
+                    spoke = sayBorya(night ? "moon" : "sun", true, Set.of(), Map.of());
+                } else if (roll == 1 && world.isSkyVisible(getBlockPos()) && raining
+                        && world.getBiome(getBlockPos()).value().isCold(getBlockPos())) {
+                    spoke = sayBorya("snow", true, Set.of(), Map.of());
+                }
+                if (!spoke) sayAmbient(Topic.IDLE);
+            }
         }
+    }
+
+    /** Сценки из «Моего Бори»: горит, плюхнулся в воду, вылез. */
+    private void tickBoryaScenes(World world) {
+        if (!isTamed()) return;
+        if (isOnFire() && fireTalkCooldown <= 0) {
+            fireTalkCooldown = 400;
+            sayBorya("on_fire", false, Set.of(), Map.of());
+        }
+        boolean inWater = isTouchingWater() && !isOnGround();
+        if (inWater && !wasInWater) sayBorya("water_in", true, Set.of(), Map.of());
+        if (!inWater && wasInWater && isOnGround()) sayBorya("water_out", true, Set.of(), Map.of());
+        wasInWater = inWater;
+    }
+
+    /** Смотрит ли игрок прямо на Дружка. */
+    private boolean isLookedAtBy(PlayerEntity player) {
+        Vec3d look = player.getRotationVec(1.0f).normalize();
+        Vec3d to = new Vec3d(getX() - player.getX(), getEyeY() - player.getEyeY(), getZ() - player.getZ());
+        double length = to.length();
+        if (length < 1.0e-3) return false;
+        return look.dotProduct(to.multiply(1.0 / length)) > 1.0 - 0.025 / Math.max(1.0, length * 0.25)
+                && player.canSee(this);
+    }
+
+    /** Заметил зверя рядом и сказал про него что-нибудь (у Бори есть реплики почти про всех). */
+    private boolean talkAboutAnimal(World world) {
+        List<MobEntity> around = world.getEntitiesByClass(MobEntity.class, getBoundingBox().expand(10),
+                e -> e != this && e.isAlive() && !(e instanceof HostileEntity) && !(e instanceof CompanionEntity));
+        if (around.isEmpty()) return false;
+        MobEntity seen = around.get(random.nextInt(around.size()));
+        String id = net.minecraft.registry.Registries.ENTITY_TYPE.getId(seen.getType()).getPath();
+        if (!BoryaLines.has(id) || !canSee(seen)) return false;
+        long now = world.getTime();
+        Long next = animalTalkAt.get(id);
+        if (next != null && now < next) return false;
+        Set<String> extra = new HashSet<>();
+        if (seen instanceof TameableEntity tameable) {
+            extra.add(tameable.isTamed() ? "ручной" : "дикий");
+            extra.add(tameable.isSitting() ? "сидит" : "не сидит");
+        } else if (seen instanceof net.minecraft.entity.passive.AbstractHorseEntity horse) {
+            extra.add(horse.isTame() ? "ручной" : "дикий");
+        } else {
+            extra.add("дикий");
+        }
+        if (seen instanceof net.minecraft.entity.passive.SheepEntity sheep) {
+            extra.add(sheep.isSheared() ? "стриженая" : "есть шерсть");
+        }
+        if (seen instanceof net.minecraft.entity.passive.BatEntity bat) {
+            extra.add(bat.isRoosting() ? "висит" : "летает");
+        }
+        if (!sayBorya(id, true, extra, Map.of())) return false;
+        animalTalkAt.put(id, now + 12_000);
+        getLookControl().lookAt(seen);
+        return true;
     }
 
     // ---------------------------------------------------------------- приказы

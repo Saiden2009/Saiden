@@ -16,7 +16,6 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.tag.BlockTags;
-import com.saiden.druzhok.speech.Topic;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Hand;
 import net.minecraft.util.math.BlockPos;
@@ -84,7 +83,7 @@ public class WorkGoal extends Goal {
         repathTicks = 0;
         if (workingMode == CompanionMode.MINE && target != null) {
             BlockState state = companion.getWorld().getBlockState(target);
-            if (isValuable(state)) companion.sayAmbient(Topic.ORE_FOUND, state.getBlock().getName());
+            if (isValuable(state)) companion.sayOreFound(target, state);
         }
     }
 

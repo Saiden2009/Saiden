@@ -8,27 +8,71 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
+import org.jetbrains.annotations.Nullable;
 
-/** Показывает реплики облачком всем, кто видит Дружка, и при желании дублирует хозяину в чат. */
+import java.util.Locale;
+
+/**
+ * Показывает реплики облачком всем, кто видит Дружка, и при желании дублирует хозяину в чат.
+ * Русскоязычные игроки получают реплику Бори (если она подобрана), остальные — переводимую строку Дружка.
+ */
 public final class Speech {
+    public static final String DEFAULT_EMOTION = "обычный";
+    public static final String DEFAULT_VOICE = "спокойно";
+
     private Speech() {
     }
 
     public static void say(CompanionEntity companion, Text text, boolean toOwnerChat) {
+        say(companion, text, null, toOwnerChat);
+    }
+
+    /**
+     * @param fallback переводимая реплика; если null, реплику увидят только русскоязычные игроки
+     * @param borya    реплика Бори или null
+     */
+    public static void say(CompanionEntity companion, @Nullable Text fallback, @Nullable BoryaLines.Picked borya,
+                           boolean toOwnerChat) {
         if (!(companion.getWorld() instanceof ServerWorld)) return;
-        int length = text.getString().length();
-        int duration = Math.min(10_000, 3_000 + length * 70);
-        SpeechPayload payload = new SpeechPayload(companion.getId(), text, duration);
+        if (fallback == null && borya == null) return;
+        String emotion = borya != null ? borya.emotion() : DEFAULT_EMOTION;
+        String voice = borya != null ? borya.voice() : DEFAULT_VOICE;
+        boolean toYou = borya != null && borya.toYou();
+        Text boryaText = borya != null ? Text.literal(borya.text()) : null;
+
         for (ServerPlayerEntity player : PlayerLookup.tracking(companion)) {
-            if (ServerPlayNetworking.canSend(player, SpeechPayload.ID)) {
-                ServerPlayNetworking.send(player, payload);
-            }
+            Text text = pickFor(player, fallback, boryaText);
+            if (text == null || !ServerPlayNetworking.canSend(player, SpeechPayload.ID)) continue;
+            ServerPlayNetworking.send(player, new SpeechPayload(companion.getId(), text, duration(text),
+                    emotion, voice, toYou));
+
         }
         if (toOwnerChat && companion.getOwner() instanceof ServerPlayerEntity owner) {
-            owner.sendMessage(Text.empty()
-                    .append(Text.literal("<").append(companion.getDisplayName()).append("> ")
-                            .formatted(Formatting.GOLD))
-                    .append(text), false);
+            Text text = pickFor(owner, fallback, boryaText);
+            if (text != null) {
+                owner.sendMessage(Text.empty()
+                        .append(Text.literal("<").append(companion.getDisplayName()).append("> ")
+                                .formatted(Formatting.GOLD))
+                        .append(text), false);
+            }
         }
+    }
+
+    @Nullable
+    private static Text pickFor(ServerPlayerEntity player, @Nullable Text fallback, @Nullable Text borya) {
+        if (borya != null && speaksRussian(player)) return borya;
+        return fallback;
+    }
+
+    public static boolean speaksRussian(ServerPlayerEntity player) {
+        String lang = player.getClientOptions().language();
+        if (lang == null) return false;
+        lang = lang.toLowerCase(Locale.ROOT);
+        return lang.startsWith("ru");
+    }
+
+    private static int duration(Text text) {
+        int length = text.getString().length();
+        return Math.min(10_000, 3_000 + length * 70);
     }
 }
