@@ -14,7 +14,9 @@ import net.minecraft.entity.ai.goal.Goal;
 import net.minecraft.fluid.Fluids;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.registry.Registries;
 import net.minecraft.registry.tag.BlockTags;
+import com.saiden.druzhok.speech.Topic;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Hand;
 import net.minecraft.util.math.BlockPos;
@@ -50,12 +52,15 @@ public class WorkGoal extends Goal {
     private boolean canWork() {
         CompanionMode mode = companion.getMode();
         return mode.isWork() && companion.hasSkill(Skill.WORKER) && !companion.isSitting()
-                && companion.getTarget() == null && !companion.isLeashed()
+                && companion.getTarget() == null && !companion.isLeashed() && companion.getHunger() > 0
                 && companion.getWorld() instanceof ServerWorld;
     }
 
     @Override
     public boolean canStart() {
+        if (companion.getMode().isWork() && companion.getHunger() <= 0) {
+            companion.complainStarving();
+        }
         if (!canWork()) return false;
         if (--searchCooldown > 0) return false;
         searchCooldown = 20;
@@ -77,6 +82,10 @@ public class WorkGoal extends Goal {
         breakNeeded = 0;
         ticksOnTarget = 0;
         repathTicks = 0;
+        if (workingMode == CompanionMode.MINE && target != null) {
+            BlockState state = companion.getWorld().getBlockState(target);
+            if (isValuable(state)) companion.sayAmbient(Topic.ORE_FOUND, state.getBlock().getName());
+        }
     }
 
     @Override
@@ -143,6 +152,9 @@ public class WorkGoal extends Goal {
         BlockEntity blockEntity = world.getBlockEntity(pos);
         List<ItemStack> drops = Block.getDroppedStacks(state, world, pos, blockEntity, companion, tool);
         state.onStacksDropped(world, pos, tool, true); // опыт за руду
+        if (Registries.BLOCK.getId(state.getBlock()).getPath().contains("diamond_ore")) {
+            companion.getDiary().onDiamond(world);
+        }
         world.breakBlock(pos, false, companion);
 
         if (workingMode == CompanionMode.FARM && state.getBlock() instanceof CropBlock crop) {
@@ -183,6 +195,12 @@ public class WorkGoal extends Goal {
         if (haveSeed) {
             world.setBlockState(pos, crop.getDefaultState());
         }
+    }
+
+    private static boolean isValuable(BlockState state) {
+        String path = Registries.BLOCK.getId(state.getBlock()).getPath();
+        return path.contains("diamond") || path.contains("emerald") || path.contains("gold_ore")
+                || path.contains("ancient_debris") || path.contains("lapis");
     }
 
     private BlockPos findTarget() {

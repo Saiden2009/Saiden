@@ -71,6 +71,24 @@ import net.minecraft.util.math.MathHelper;
 import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;
 
+import com.saiden.druzhok.RespawnState;
+import com.saiden.druzhok.chat.ChatHandler;
+import com.saiden.druzhok.chat.Order;
+import com.saiden.druzhok.entity.goal.GoHomeGoal;
+import com.saiden.druzhok.speech.Speech;
+import com.saiden.druzhok.speech.Topic;
+import net.minecraft.block.BedBlock;
+import net.minecraft.block.enums.BedPart;
+import net.minecraft.component.type.WrittenBookContentComponent;
+import net.minecraft.item.Item;
+import net.minecraft.registry.Registries;
+import net.minecraft.registry.RegistryKey;
+import net.minecraft.registry.RegistryKeys;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.text.RawFilteredPair;
+import net.minecraft.util.Identifier;
+
+import java.util.ArrayList;
 import java.util.List;
 
 public class CompanionEntity extends TameableEntity {
@@ -96,6 +114,45 @@ public class CompanionEntity extends TameableEntity {
     private int shieldTicks;
     @Nullable
     private CreeperEntity fusingCreeper;
+
+    // --- «живой» напарник
+    public static final int MAX_HUNGER = 20;
+    private int hunger = MAX_HUNGER;
+    private int hungerTimer;
+    private int workExhaustion;
+    private int ambientCooldown;
+    private int hungerTalkCooldown;
+    private int lowHealthCooldown;
+    private int ownerHurtCooldown;
+    private int shareFoodCooldown;
+    private int creeperWarnCooldown;
+    private int ticksAwayFromOwner;
+    private int greetDelay = -1;
+    @Nullable
+    private Topic greetTopic;
+    @Nullable
+    private Boolean wasNight;
+    @Nullable
+    private Boolean wasRaining;
+    private boolean dozing;
+    @Nullable
+    private Item favoriteFood;
+    @Nullable
+    private Item dislikedFood;
+    private boolean favoriteKnown;
+    private boolean dislikedKnown;
+    @Nullable
+    private BlockPos homePos;
+    @Nullable
+    private RegistryKey<World> homeDim;
+    private final Diary diary = new Diary();
+
+    /** Еда, которую Дружок может обожать или недолюбливать. */
+    private static final Item[] LOVED_POOL = {Items.COOKIE, Items.PUMPKIN_PIE, Items.SWEET_BERRIES, Items.HONEY_BOTTLE,
+            Items.GOLDEN_CARROT, Items.COOKED_SALMON, Items.APPLE, Items.MELON_SLICE, Items.BAKED_POTATO,
+            Items.COOKED_CHICKEN, Items.GLOW_BERRIES, Items.BREAD, Items.COOKED_PORKCHOP};
+    private static final Item[] DISLIKED_POOL = {Items.BEETROOT, Items.DRIED_KELP, Items.CARROT, Items.POTATO,
+            Items.COOKED_COD, Items.MUSHROOM_STEW, Items.BEETROOT_SOUP, Items.COOKED_MUTTON, Items.RABBIT_STEW};
 
     private static final EquipmentSlot[] ARMOR_SLOTS =
             {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
@@ -145,6 +202,7 @@ public class CompanionEntity extends TameableEntity {
         });
         this.goalSelector.add(6, new GuardPostGoal(this));
         this.goalSelector.add(7, new WorkGoal(this));
+        this.goalSelector.add(7, new GoHomeGoal(this));
         this.goalSelector.add(8, new WanderAroundFarGoal(this, 0.8));
         this.goalSelector.add(9, new LookAtEntityGoal(this, PlayerEntity.class, 8.0f));
         this.goalSelector.add(10, new LookAroundGoal(this));
@@ -199,6 +257,8 @@ public class CompanionEntity extends TameableEntity {
 
     private void onLevelUp(int oldLevel, int newLevel) {
         this.playSound(SoundEvents.ENTITY_PLAYER_LEVELUP, 1.0f, 1.0f);
+        say(Topic.LEVEL_UP, false, newLevel);
+        diary.add(getWorld(), "level", Integer.toString(newLevel));
         notifyOwner(Text.translatable("message.druzhok.level_up", getDisplayName(), newLevel)
                 .formatted(Formatting.GOLD));
         for (Skill skill : Skill.values()) {
@@ -206,6 +266,7 @@ public class CompanionEntity extends TameableEntity {
                 notifyOwner(Text.translatable("message.druzhok.skill_unlocked",
                         skill.displayName().copy().formatted(Formatting.AQUA), skill.description())
                         .formatted(Formatting.GRAY));
+                diary.add(getWorld(), "skill", "skill:" + skill.key);
             }
         }
     }
@@ -241,6 +302,8 @@ public class CompanionEntity extends TameableEntity {
     /** @return false, если режим ещё не открыт на текущем уровне */
     public boolean setMode(CompanionMode mode) {
         if (!hasSkill(mode.requiredSkill)) return false;
+        if (mode == CompanionMode.HOME && !hasHome()) return false;
+        if (isSleeping()) wakeUp();
         this.dataTracker.set(MODE, mode.ordinal());
         boolean stay = mode == CompanionMode.STAY;
         this.setSitting(stay);
@@ -256,7 +319,7 @@ public class CompanionEntity extends TameableEntity {
         int start = getMode().ordinal();
         for (int step = 1; step <= all.length; step++) {
             CompanionMode candidate = all[(start + step) % all.length];
-            if (hasSkill(candidate.requiredSkill)) return candidate;
+            if (hasSkill(candidate.requiredSkill) && (candidate != CompanionMode.HOME || hasHome())) return candidate;
         }
         return CompanionMode.FOLLOW;
     }
@@ -287,6 +350,8 @@ public class CompanionEntity extends TameableEntity {
     }
 
     public void onBlockHarvested() {
+        diary.onBlock(getWorld());
+        onWorkTick();
         if (++harvestedBlocks >= 25) {
             harvestedBlocks = 0;
             addFriendship(1);
@@ -398,6 +463,7 @@ public class CompanionEntity extends TameableEntity {
             if (!rest.isEmpty()) player.getInventory().offerOrDrop(rest);
         }
         playSound(SoundEvents.ITEM_ARMOR_EQUIP_GENERIC.value(), 1.0f, 1.0f);
+        say(Topic.ARMOR_NEW, false);
         return true;
     }
 
@@ -459,8 +525,13 @@ public class CompanionEntity extends TameableEntity {
     private void tickShield() {
         if (shieldTicks > 0) shieldTicks--;
         if (age % 5 == 0) {
+            CreeperEntity before = fusingCreeper;
             fusingCreeper = getWorld().getEntitiesByClass(CreeperEntity.class, getBoundingBox().expand(6.0),
                     c -> c.isAlive() && c.getFuseSpeed() > 0).stream().findFirst().orElse(null);
+            if (fusingCreeper != null && before == null && creeperWarnCooldown <= 0) {
+                creeperWarnCooldown = 200;
+                say(Topic.CREEPER_WARN, false);
+            }
         }
         if (fusingCreeper != null) {
             getLookControl().lookAt(fusingCreeper, 30.0f, 30.0f);
@@ -656,6 +727,13 @@ public class CompanionEntity extends TameableEntity {
             return ActionResult.SUCCESS;
         }
 
+        if (stack.isOf(Items.BOOK) || stack.isOf(Items.WRITABLE_BOOK)) {
+            stack.decrementUnlessCreative(1, player);
+            player.getInventory().offerOrDrop(createDiaryBook());
+            playSound(SoundEvents.ITEM_BOOK_PAGE_TURN, 1.0f, 1.0f);
+            return ActionResult.SUCCESS;
+        }
+
         if (stack.getItem() instanceof ArmorItem) {
             wearFromHand(player, stack);
             return ActionResult.SUCCESS;
@@ -707,6 +785,7 @@ public class CompanionEntity extends TameableEntity {
             addFriendship(giftValue);
             playSound(SoundEvents.ENTITY_VILLAGER_YES, 1.0f, 1.2f);
             player.sendMessage(Text.translatable("message.druzhok.gift", getDisplayName(), giftValue), true);
+            say(Topic.GIFT_THANKS, false);
             return ActionResult.SUCCESS;
         }
 
@@ -722,16 +801,40 @@ public class CompanionEntity extends TameableEntity {
 
     private void feed(PlayerEntity player, ItemStack stack, FoodComponent food) {
         boolean hurt = getHealth() < getMaxHealth();
-        if (!hurt && treatCooldown > 0) {
+        boolean hungry = hunger < MAX_HUNGER;
+        if (!hurt && !hungry && treatCooldown > 0) {
             player.sendMessage(Text.translatable("message.druzhok.full", getDisplayName()), true);
             return;
         }
-        heal(Math.max(1, food.nutrition()));
+        Item item = stack.getItem();
+        Text name = stack.getName();
+        int nutrition = Math.max(1, food.nutrition());
+        heal(nutrition);
+        hunger = Math.min(MAX_HUNGER, hunger + nutrition);
         playSound(SoundEvents.ENTITY_GENERIC_EAT, 1.0f, 1.0f);
         stack.decrementUnlessCreative(1, player);
+
+        boolean loved = item == favoriteFood;
+        boolean disliked = item == dislikedFood;
         if (treatCooldown <= 0) {
             treatCooldown = 100;
-            addFriendship(Math.max(1, food.nutrition()));
+            int points = loved ? Math.max(12, nutrition * 3) : disliked ? 0 : nutrition;
+            if (points > 0) addFriendship(points);
+        }
+        if (loved) {
+            say(Topic.GIFT_LOVE, false, name);
+            if (!favoriteKnown) {
+                favoriteKnown = true;
+                diary.add(getWorld(), "favorite", Diary.item(item));
+            }
+        } else if (disliked) {
+            say(Topic.GIFT_DISLIKE, false, name);
+            if (!dislikedKnown) {
+                dislikedKnown = true;
+                diary.add(getWorld(), "dislike", Diary.item(item));
+            }
+        } else {
+            say(Topic.FED, false);
         }
     }
 
@@ -753,6 +856,10 @@ public class CompanionEntity extends TameableEntity {
         this.setMode(CompanionMode.FOLLOW);
         this.applyLevelStats(true);
         this.getWorld().sendEntityStatus(this, (byte) 7);
+        ensureTastes();
+        diary.onMet(getWorld());
+        greetTopic = Topic.GREET;
+        greetDelay = 10;
     }
 
     public void notifyOwner(Text text) {
@@ -795,6 +902,7 @@ public class CompanionEntity extends TameableEntity {
             if (!getWorld().isClient) {
                 addFriendship(-10);
                 player.sendMessage(Text.translatable("message.druzhok.ouch", getDisplayName()), true);
+                say(Topic.HURT_BY_OWNER, false);
             }
             return false;
         }
@@ -812,6 +920,8 @@ public class CompanionEntity extends TameableEntity {
     public boolean onKilledOther(ServerWorld world, LivingEntity other) {
         if (other instanceof HostileEntity) {
             addFriendship(3);
+            diary.onKill(world);
+            if (random.nextInt(3) == 0) sayAmbient(Topic.KILL);
         }
         return super.onKilledOther(world, other);
     }
@@ -833,6 +943,17 @@ public class CompanionEntity extends TameableEntity {
         if (getWorld().isClient || !isAlive()) return;
 
         if (treatCooldown > 0) treatCooldown--;
+        if (ambientCooldown > 0) ambientCooldown--;
+        if (hungerTalkCooldown > 0) hungerTalkCooldown--;
+        if (lowHealthCooldown > 0) lowHealthCooldown--;
+        if (ownerHurtCooldown > 0) ownerHurtCooldown--;
+        if (shareFoodCooldown > 0) shareFoodCooldown--;
+        if (creeperWarnCooldown > 0) creeperWarnCooldown--;
+        if (greetDelay > 0 && --greetDelay == 0 && greetTopic != null) {
+            say(greetTopic, false);
+            greetTopic = null;
+        }
+        if (dozing || isSleeping()) getNavigation().stop();
         if (healOwnerCooldown > 0) healOwnerCooldown--;
         if (rescueCooldown > 0) rescueCooldown--;
 
@@ -844,6 +965,7 @@ public class CompanionEntity extends TameableEntity {
         if (age % 20 == 0) {
             updateEquipment();
             tickSkills();
+            tickLife();
         }
         if (getMode() == CompanionMode.GUARD && guardPos != null && getTarget() != null
                 && !getTarget().getBlockPos().isWithinDistance(guardPos, 24)) {
@@ -853,7 +975,7 @@ public class CompanionEntity extends TameableEntity {
 
     private void tickSkills() {
         int regenInterval = hasSkill(Skill.TOUGH) ? 100 : 400;
-        if (age % regenInterval == 0 && getHealth() < getMaxHealth()) {
+        if (age % regenInterval == 0 && getHealth() < getMaxHealth() && hunger > 6) {
             heal(1.0f);
         }
 
@@ -901,6 +1023,16 @@ public class CompanionEntity extends TameableEntity {
         nbt.put("Backpack", inventory.toNbtList(getRegistryManager()));
         if (guardPos != null) nbt.putLong("GuardPos", guardPos.asLong());
         nbt.putInt("Harvested", harvestedBlocks);
+        nbt.putInt("Hunger", hunger);
+        if (favoriteFood != null) nbt.putString("FavoriteFood", Registries.ITEM.getId(favoriteFood).toString());
+        if (dislikedFood != null) nbt.putString("DislikedFood", Registries.ITEM.getId(dislikedFood).toString());
+        nbt.putBoolean("FavoriteKnown", favoriteKnown);
+        nbt.putBoolean("DislikedKnown", dislikedKnown);
+        if (homePos != null && homeDim != null) {
+            nbt.putLong("HomePos", homePos.asLong());
+            nbt.putString("HomeDim", homeDim.getValue().toString());
+        }
+        nbt.put("Diary", diary.toNbt());
     }
 
     @Override
@@ -911,7 +1043,455 @@ public class CompanionEntity extends TameableEntity {
         inventory.readNbtList(nbt.getList("Backpack", NbtElement.COMPOUND_TYPE), getRegistryManager());
         guardPos = nbt.contains("GuardPos") ? BlockPos.fromLong(nbt.getLong("GuardPos")) : null;
         harvestedBlocks = nbt.getInt("Harvested");
+        hunger = nbt.contains("Hunger") ? MathHelper.clamp(nbt.getInt("Hunger"), 0, MAX_HUNGER) : MAX_HUNGER;
+        favoriteFood = readItem(nbt, "FavoriteFood");
+        dislikedFood = readItem(nbt, "DislikedFood");
+        favoriteKnown = nbt.getBoolean("FavoriteKnown");
+        dislikedKnown = nbt.getBoolean("DislikedKnown");
+        if (nbt.contains("HomePos") && nbt.contains("HomeDim")) {
+            Identifier dim = Identifier.tryParse(nbt.getString("HomeDim"));
+            homeDim = dim == null ? null : RegistryKey.of(RegistryKeys.WORLD, dim);
+            homePos = homeDim == null ? null : BlockPos.fromLong(nbt.getLong("HomePos"));
+        } else {
+            homePos = null;
+            homeDim = null;
+        }
+        diary.fromNbt(nbt.getCompound("Diary"));
         applyLevelStats(false);
+    }
+
+    // ---------------------------------------------------------------- речь
+
+    /** Сказать реплику на тему (всегда), сбрасывает паузу между «фоновыми» репликами. */
+    public void say(Topic topic, boolean toOwnerChat, Object... args) {
+        sayText(topic.line(random, args), toOwnerChat);
+    }
+
+    public void sayText(Text text, boolean toOwnerChat) {
+        ambientCooldown = Math.max(ambientCooldown, 200);
+        Speech.say(this, text, toOwnerChat);
+    }
+
+    /** Фоновая реплика: не чаще раза в 30 секунд, чтобы не болтал без умолку. */
+    public boolean sayAmbient(Topic topic, Object... args) {
+        if (ambientCooldown > 0) return false;
+        say(topic, false, args);
+        ambientCooldown = 600;
+        return true;
+    }
+
+    public boolean customNameMatches(String normalizedText) {
+        Text custom = getCustomName();
+        if (custom == null) return false;
+        String name = custom.getString().toLowerCase(java.util.Locale.ROOT).replace('ё', 'е').trim();
+        return name.length() >= 2 && normalizedText.contains(name);
+    }
+
+    @Override
+    public void setTarget(@Nullable LivingEntity target) {
+        LivingEntity old = getTarget();
+        super.setTarget(target);
+        if (!getWorld().isClient && target instanceof HostileEntity && old == null) {
+            if (isSleeping()) wakeUp();
+            sayAmbient(Topic.FIGHT_START);
+        }
+    }
+
+    // ---------------------------------------------------------------- голод и вкусы
+
+    public int getHunger() {
+        return hunger;
+    }
+
+    @Nullable
+    public Item getFavoriteFood() {
+        return favoriteFood;
+    }
+
+    @Nullable
+    public Item getDislikedFood() {
+        return dislikedFood;
+    }
+
+    public boolean isFavoriteKnown() {
+        return favoriteKnown && favoriteFood != null;
+    }
+
+    public boolean isDislikedKnown() {
+        return dislikedKnown && dislikedFood != null;
+    }
+
+    private void ensureTastes() {
+        if (favoriteFood == null) favoriteFood = LOVED_POOL[random.nextInt(LOVED_POOL.length)];
+        while (dislikedFood == null || dislikedFood == favoriteFood) {
+            dislikedFood = DISLIKED_POOL[random.nextInt(DISLIKED_POOL.length)];
+        }
+    }
+
+    @Nullable
+    private static Item readItem(NbtCompound nbt, String key) {
+        if (!nbt.contains(key)) return null;
+        Identifier id = Identifier.tryParse(nbt.getString(key));
+        if (id == null || !Registries.ITEM.containsId(id)) return null;
+        return Registries.ITEM.get(id);
+    }
+
+    private static boolean isSafeFood(ItemStack stack) {
+        if (stack.isEmpty() || stack.get(DataComponentTypes.FOOD) == null) return false;
+        return !stack.isOf(Items.ROTTEN_FLESH) && !stack.isOf(Items.SPIDER_EYE) && !stack.isOf(Items.POISONOUS_POTATO)
+                && !stack.isOf(Items.PUFFERFISH) && !stack.isOf(Items.CHICKEN) && !stack.isOf(Items.SUSPICIOUS_STEW)
+                && !stack.isOf(Items.GOLDEN_APPLE) && !stack.isOf(Items.ENCHANTED_GOLDEN_APPLE)
+                && !stack.isOf(Items.CHORUS_FRUIT);
+    }
+
+    private int findFoodSlot(boolean preferFavorite) {
+        int found = -1;
+        for (int i = 0; i < inventory.size(); i++) {
+            ItemStack s = inventory.getStack(i);
+            if (!isSafeFood(s)) continue;
+            if (preferFavorite && s.isOf(favoriteFood)) return i;
+            if (found < 0 && !s.isOf(dislikedFood)) found = i;
+        }
+        if (found < 0) {
+            for (int i = 0; i < inventory.size(); i++) {
+                if (isSafeFood(inventory.getStack(i))) return i;
+            }
+        }
+        return found;
+    }
+
+    /** Инициатива: голодный Дружок сам перекусывает из рюкзака. */
+    private void tryEatFromBackpack() {
+        int slot = findFoodSlot(true);
+        if (slot < 0) return;
+        ItemStack stack = inventory.getStack(slot);
+        FoodComponent food = stack.get(DataComponentTypes.FOOD);
+        if (food == null) return;
+        Text name = stack.getName();
+        hunger = Math.min(MAX_HUNGER, hunger + Math.max(1, food.nutrition()));
+        heal(Math.max(1, food.nutrition() / 2f));
+        stack.decrement(1);
+        playSound(SoundEvents.ENTITY_GENERIC_EAT, 1.0f, 1.0f);
+        sayAmbient(Topic.EAT, name);
+    }
+
+    public void complainStarving() {
+        if (hungerTalkCooldown <= 0 && sayAmbient(Topic.STARVING)) hungerTalkCooldown = 2400;
+    }
+
+    public void onWorkTick() {
+        if (++workExhaustion >= 12) {
+            workExhaustion = 0;
+            if (hunger > 0) hunger--;
+        }
+    }
+
+    // ---------------------------------------------------------------- дом и сон
+
+    public boolean hasHome() {
+        return homePos != null && homeDim != null;
+    }
+
+    @Nullable
+    public BlockPos getHomePos() {
+        return homePos;
+    }
+
+    public boolean isHomeInThisWorld() {
+        return hasHome() && getWorld().getRegistryKey() == homeDim;
+    }
+
+    public void setHome(BlockPos pos, World world) {
+        homePos = pos.toImmutable();
+        homeDim = world.getRegistryKey();
+        diary.add(getWorld(), "home", "");
+        say(Topic.HOME_SET, true);
+    }
+
+    public void clearHome() {
+        homePos = null;
+        homeDim = null;
+        if (getMode() == CompanionMode.HOME) setMode(CompanionMode.FOLLOW);
+    }
+
+    @Nullable
+    private BlockPos findBedNear(BlockPos center) {
+        for (BlockPos p : BlockPos.iterateOutwards(center, 3, 2, 3)) {
+            BlockState state = getWorld().getBlockState(p);
+            if (state.getBlock() instanceof BedBlock && state.get(BedBlock.PART) == BedPart.HEAD
+                    && !state.get(BedBlock.OCCUPIED)) {
+                return p.toImmutable();
+            }
+        }
+        return null;
+    }
+
+    @Override
+    protected boolean isImmobile() {
+        return super.isImmobile() || isSleeping();
+    }
+
+    // ---------------------------------------------------------------- жизнь
+
+    /** Раз в секунду: голод, сон, погода, забота о хозяине и фоновые реплики. */
+    private void tickLife() {
+        World world = getWorld();
+        ensureTastes();
+
+        if (++hungerTimer >= 45) {
+            hungerTimer = 0;
+            if (hunger > 0) hunger--;
+        }
+        if (hunger <= 10 && age % 100 == 0) tryEatFromBackpack();
+        if (hunger <= 6 && hungerTalkCooldown <= 0 && isTamed()) {
+            boolean spoke = hunger == 0 ? sayAmbient(Topic.STARVING)
+                    : sayAmbient(Topic.HUNGRY, favoriteFood != null ? favoriteFood.getName() : Text.literal("?"));
+            if (spoke) hungerTalkCooldown = 2400;
+        }
+
+        if (getHealth() < getMaxHealth() * 0.3f && lowHealthCooldown <= 0) {
+            lowHealthCooldown = 900;
+            say(Topic.LOW_HEALTH, false);
+        }
+
+        diary.tickDays(world);
+
+        // время суток и погода
+        boolean night = world.isNight();
+        boolean raining = world.isRaining();
+        if (wasNight != null && isTamed()) {
+            if (night && !wasNight) sayAmbient(Topic.NIGHT);
+            if (!night && wasNight) sayAmbient(Topic.MORNING);
+        }
+        if (wasRaining != null && raining && !wasRaining && isTamed()) sayAmbient(Topic.RAIN);
+        wasNight = night;
+        wasRaining = raining;
+
+        // сон дома
+        if (getMode() == CompanionMode.HOME && isHomeInThisWorld() && night && !isSleeping()
+                && getTarget() == null && getBlockPos().isWithinDistance(homePos, 3)) {
+            BlockPos bed = findBedNear(homePos);
+            if (bed != null) {
+                sleep(bed);
+                sayAmbient(Topic.SLEEP);
+            }
+        }
+        if (isSleeping() && (!night || getMode() != CompanionMode.HOME || getTarget() != null)) {
+            wakeUp();
+        }
+
+        LivingEntity ownerEntity = getOwner();
+        if (!(ownerEntity instanceof PlayerEntity owner) || !owner.isAlive() || owner.getWorld() != world) {
+            ticksAwayFromOwner += 20;
+            return;
+        }
+        double distSq = squaredDistanceTo(owner);
+
+        // встреча после долгой разлуки
+        if (distSq < 16 * 16) {
+            if (ticksAwayFromOwner >= 6000) say(Topic.HELLO, false);
+            ticksAwayFromOwner = 0;
+        } else if (distSq > 32 * 32) {
+            ticksAwayFromOwner += 20;
+        }
+
+        // дремлет рядом со спящим хозяином
+        if (owner.isSleeping() && distSq < 7 * 7 && getMode() == CompanionMode.FOLLOW && !dozing) {
+            dozing = true;
+            setInSittingPose(true);
+            sayAmbient(Topic.SLEEP);
+        } else if (dozing && !owner.isSleeping()) {
+            dozing = false;
+            setInSittingPose(isSitting());
+        }
+
+        // забота о хозяине
+        if (owner.getHealth() < owner.getMaxHealth() * 0.3f && distSq < 16 * 16 && ownerHurtCooldown <= 0) {
+            ownerHurtCooldown = 900;
+            say(Topic.OWNER_LOW_HEALTH, false);
+        }
+        if (shareFoodCooldown <= 0 && distSq < 8 * 8 && owner.getHungerManager().getFoodLevel() <= 6) {
+            int slot = findFoodSlot(false);
+            if (slot >= 0 && (hunger >= 8 || inventory.getStack(slot).getCount() >= 2)) {
+                ItemStack gift = inventory.getStack(slot).split(1);
+                Text name = gift.getName();
+                owner.getInventory().offerOrDrop(gift);
+                say(Topic.SHARE_FOOD, false, name);
+                shareFoodCooldown = 2400;
+            }
+        }
+
+        // просто болтает
+        if (getMode() == CompanionMode.FOLLOW && distSq < 12 * 12 && getTarget() == null
+                && random.nextInt(240) == 0) {
+            sayAmbient(Topic.IDLE);
+        }
+    }
+
+    // ---------------------------------------------------------------- приказы
+
+    /** Выполнить приказ из чата. speak — сказать стандартную реплику-подтверждение. */
+    public void executeOrder(Order order, ServerPlayerEntity player, boolean speak) {
+        switch (order) {
+            case FOLLOW, STAY, GUARD, MINE, WOOD, FARM -> {
+                CompanionMode mode = switch (order) {
+                    case STAY -> CompanionMode.STAY;
+                    case GUARD -> CompanionMode.GUARD;
+                    case MINE -> CompanionMode.MINE;
+                    case WOOD -> CompanionMode.WOOD;
+                    case FARM -> CompanionMode.FARM;
+                    default -> CompanionMode.FOLLOW;
+                };
+                if (!setMode(mode)) {
+                    say(Topic.ORDER_LOCKED, true, mode.requiredSkill.level);
+                } else if (speak) {
+                    switch (mode) {
+                        case STAY -> say(Topic.ORDER_STAY, true);
+                        case GUARD -> say(Topic.ORDER_GUARD, true);
+                        case FOLLOW -> say(Topic.ORDER_FOLLOW, true);
+                        default -> say(Topic.ORDER_WORK, true, mode.displayName());
+                    }
+                }
+            }
+            case COME -> {
+                setMode(CompanionMode.FOLLOW);
+                if (squaredDistanceTo(player) > 16 * 16 && player.getWorld() == getWorld()) {
+                    requestTeleport(player.getX(), player.getY(), player.getZ());
+                } else {
+                    getNavigation().startMovingTo(player, 1.2);
+                }
+                if (speak) say(Topic.ORDER_FOLLOW, true);
+            }
+            case HOME -> {
+                if (!hasHome()) {
+                    say(Topic.ORDER_NO_HOME, true);
+                } else {
+                    setMode(CompanionMode.HOME);
+                    if (speak) say(Topic.HOME_GO, true);
+                }
+            }
+            case SET_HOME -> setHome(player.getBlockPos(), player.getWorld());
+        }
+    }
+
+    /** Краткое описание состояния и окружения для нейросети. */
+    public String describeForAi() {
+        World world = getWorld();
+        StringBuilder sb = new StringBuilder();
+        sb.append("- уровень дружбы: ").append(getCompanionLevel()).append(" из ").append(MAX_LEVEL)
+                .append(" (очки ").append(getFriendship()).append(")\n");
+        sb.append("- здоровье: ").append(Math.round(getHealth())).append("/").append(Math.round(getMaxHealth()))
+                .append(", сытость: ").append(hunger).append("/").append(MAX_HUNGER).append("\n");
+        sb.append("- режим: ").append(getMode().key).append(isSleeping() ? " (спит)" : "").append("\n");
+        long time = world.getTimeOfDay() % 24000L;
+        sb.append("- время: ").append(time < 12500 ? "день" : "ночь")
+                .append(", день №").append(Diary.day(world))
+                .append(world.isThundering() ? ", гроза" : world.isRaining() ? ", дождь" : ", ясно").append("\n");
+        sb.append("- мир: ").append(world.getRegistryKey().getValue())
+                .append(", биом: ").append(world.getBiome(getBlockPos()).getKey()
+                        .map(k -> k.getValue().toString()).orElse("?")).append("\n");
+        sb.append("- в руке: ").append(getMainHandStack().isEmpty() ? "ничего" : getMainHandStack().getName().getString());
+        if (!getOffHandStack().isEmpty()) sb.append(", в левой: ").append(getOffHandStack().getName().getString());
+        sb.append("\n");
+        java.util.Map<String, Integer> items = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < inventory.size(); i++) {
+            ItemStack st = inventory.getStack(i);
+            if (!st.isEmpty()) items.merge(st.getName().getString(), st.getCount(), Integer::sum);
+        }
+        sb.append("- в рюкзаке: ");
+        if (items.isEmpty()) {
+            sb.append("пусто");
+        } else {
+            items.entrySet().stream().limit(10).forEach(e -> sb.append(e.getKey()).append(" x").append(e.getValue()).append("; "));
+        }
+        sb.append("\n");
+        List<HostileEntity> foes = world.getEntitiesByClass(HostileEntity.class, getBoundingBox().expand(16), LivingEntity::isAlive);
+        sb.append("- монстров рядом: ").append(foes.size());
+        foes.stream().limit(4).forEach(f -> sb.append(" ").append(f.getName().getString()));
+        sb.append("\n");
+        sb.append("- дом: ").append(hasHome() ? "есть" : "не задан").append("\n");
+        if (favoriteFood != null) sb.append("- любимая еда: ").append(favoriteFood.getName().getString())
+                .append(favoriteKnown ? " (игрок уже знает)" : " (секрет, можно намекнуть)").append("\n");
+        if (dislikedFood != null) sb.append("- не любит: ").append(dislikedFood.getName().getString()).append("\n");
+        sb.append("- убито монстров вместе: ").append(diary.kills()).append(", добыто блоков: ").append(diary.blocks());
+        return sb.toString();
+    }
+
+    // ---------------------------------------------------------------- дневник
+
+    public Diary getDiary() {
+        return diary;
+    }
+
+    public ItemStack createDiaryBook() {
+        List<RawFilteredPair<Text>> pages = new ArrayList<>();
+        Text title = Text.translatable("diary.druzhok.title", getDisplayName());
+        net.minecraft.text.MutableText page = Text.empty().append(title.copy().formatted(Formatting.BOLD))
+                .append(Text.literal("\n\n"))
+                .append(Text.translatable("diary.druzhok.stats", getCompanionLevel(), diary.kills(), diary.blocks()))
+                .append(Text.literal("\n"));
+        int onPage = 1;
+        for (Diary.Entry entry : diary.entries()) {
+            if (onPage >= 5) {
+                pages.add(RawFilteredPair.of(page));
+                page = Text.empty();
+                onPage = 0;
+            }
+            page.append(Diary.render(entry)).append(Text.literal("\n"));
+            onPage++;
+        }
+        pages.add(RawFilteredPair.of(page));
+        if (pages.size() > 100) pages = pages.subList(pages.size() - 100, pages.size());
+
+        ItemStack book = new ItemStack(Items.WRITTEN_BOOK);
+        String plainTitle = getDisplayName().getString();
+        if (plainTitle.length() > 32) plainTitle = plainTitle.substring(0, 32);
+        book.set(DataComponentTypes.WRITTEN_BOOK_CONTENT, new WrittenBookContentComponent(
+                RawFilteredPair.of(plainTitle), getDisplayName().getString(), 0, pages, true));
+        return book;
+    }
+
+    // ---------------------------------------------------------------- смерть и возвращение
+
+    @Override
+    public void onDeath(DamageSource damageSource) {
+        super.onDeath(damageSource);
+        if (getWorld().isClient || !isTamed() || getOwnerUuid() == null || getServer() == null) return;
+        if (isSleeping()) wakeUp();
+        diary.add(getWorld(), "died", "");
+        NbtCompound data = new NbtCompound();
+        writeCustomDataToNbt(data);
+        if (hasCustomName() && getCustomName() != null) {
+            data.putString("DruzhokName", Text.Serialization.toJsonString(getCustomName(), getRegistryManager()));
+        }
+        RespawnState.get(getServer()).schedule(getUuid(), getOwnerUuid(), data);
+        ChatHandler.forget(getUuid());
+        notifyOwner(Text.translatable("message.druzhok.died", getDisplayName(), RespawnState.RESPAWN_TICKS / 20)
+                .formatted(Formatting.YELLOW));
+    }
+
+    public void restoreNameFrom(NbtCompound data) {
+        if (data.contains("DruzhokName")) {
+            Text name = Text.Serialization.fromJson(data.getString("DruzhokName"), getRegistryManager());
+            if (name != null) setCustomName(name);
+        }
+    }
+
+    /** Вызывается после самовозрождения: здоровье и сытость полные, немного дружбы потеряно. */
+    public void onRespawned() {
+        setPersistent();
+        dataTracker.set(FRIENDSHIP, Math.max(0, getFriendship() - 20));
+        applyLevelStats(true);
+        hunger = MAX_HUNGER;
+        if (getMode() != CompanionMode.HOME) {
+            dataTracker.set(MODE, CompanionMode.FOLLOW.ordinal());
+            setSitting(false);
+            setInSittingPose(false);
+        }
+        diary.add(getWorld(), "respawned", "");
+        greetTopic = Topic.RESPAWN;
+        greetDelay = 30;
+        notifyOwner(Text.translatable("message.druzhok.respawned", getDisplayName()).formatted(Formatting.GREEN));
     }
 
     // ---------------------------------------------------------------- прочее

@@ -4,6 +4,11 @@ import com.saiden.druzhok.command.DruzhokCommand;
 import com.saiden.druzhok.entity.CompanionEntity;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import com.saiden.druzhok.chat.AiConfig;
+import com.saiden.druzhok.chat.ChatHandler;
+import com.saiden.druzhok.network.SpeechPayload;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.minecraft.entity.player.PlayerEntity;
 import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
@@ -57,6 +62,11 @@ public class Druzhok implements ModInitializer {
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 DruzhokCommand.register(dispatcher));
+
+        PayloadTypeRegistry.playS2C().register(SpeechPayload.ID, SpeechPayload.CODEC);
+        ChatHandler.register();
+        ServerTickEvents.END_SERVER_TICK.register(RespawnState::tick);
+        AiConfig.get(); // создаёт config/druzhok-ai.json при первом запуске
 
         // Стрелы и удары Дружка никогда не ранят его хозяина
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) ->

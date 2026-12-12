@@ -1,10 +1,15 @@
 package com.saiden.druzhok.command;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.saiden.druzhok.chat.AiConfig;
+import com.saiden.druzhok.chat.ChatHandler;
+import com.saiden.druzhok.chat.Order;
 import com.saiden.druzhok.entity.CompanionEntity;
 import com.saiden.druzhok.entity.CompanionMode;
+import com.saiden.druzhok.entity.Diary;
 import com.saiden.druzhok.entity.Skill;
 import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -14,6 +19,7 @@ import net.minecraft.util.Formatting;
 
 import java.util.List;
 
+import static net.minecraft.server.command.CommandManager.argument;
 import static net.minecraft.server.command.CommandManager.literal;
 
 /** /druzhok — управление своими компаньонами (у каждого игрока свои). */
@@ -35,7 +41,31 @@ public final class DruzhokCommand {
                         .then(literal("mine").executes(ctx -> setMode(ctx, CompanionMode.MINE)))
                         .then(literal("wood").executes(ctx -> setMode(ctx, CompanionMode.WOOD)))
                         .then(literal("farm").executes(ctx -> setMode(ctx, CompanionMode.FARM))))
-                .then(literal("skills").executes(DruzhokCommand::skills));
+                .then(literal("home")
+                        .executes(ctx -> order(ctx, Order.HOME))
+                        .then(literal("set").executes(ctx -> order(ctx, Order.SET_HOME)))
+                        .then(literal("clear").executes(DruzhokCommand::clearHome)))
+                .then(literal("skills").executes(DruzhokCommand::skills))
+                .then(literal("diary").executes(DruzhokCommand::diary))
+                .then(literal("say")
+                        .then(argument("text", StringArgumentType.greedyString()).executes(DruzhokCommand::say)))
+                .then(literal("ai")
+                        .requires(DruzhokCommand::canConfigureAi)
+                        .executes(DruzhokCommand::aiStatus)
+                        .then(literal("on").executes(ctx -> aiToggle(ctx, true)))
+                        .then(literal("off").executes(ctx -> aiToggle(ctx, false)))
+                        .then(literal("preset")
+                                .then(literal("ollama").executes(ctx -> aiPreset(ctx, "ollama")))
+                                .then(literal("groq").executes(ctx -> aiPreset(ctx, "groq")))
+                                .then(literal("openrouter").executes(ctx -> aiPreset(ctx, "openrouter")))
+                                .then(literal("openai").executes(ctx -> aiPreset(ctx, "openai")))
+                                .then(literal("gemini").executes(ctx -> aiPreset(ctx, "gemini"))))
+                        .then(literal("url").then(argument("value", StringArgumentType.greedyString())
+                                .executes(ctx -> aiSet(ctx, "url"))))
+                        .then(literal("key").then(argument("value", StringArgumentType.greedyString())
+                                .executes(ctx -> aiSet(ctx, "key"))))
+                        .then(literal("model").then(argument("value", StringArgumentType.greedyString())
+                                .executes(ctx -> aiSet(ctx, "model")))));
         dispatcher.register(root);
     }
 
@@ -70,6 +100,26 @@ public final class DruzhokCommand {
         return changed;
     }
 
+    private static int order(CommandContext<ServerCommandSource> ctx, Order order) throws CommandSyntaxException {
+        ServerPlayerEntity player = ctx.getSource().getPlayerOrThrow();
+        List<CompanionEntity> list = requireCompanions(ctx);
+        for (CompanionEntity c : list) {
+            c.executeOrder(order, player, true);
+        }
+        return list.size();
+    }
+
+    private static int clearHome(CommandContext<ServerCommandSource> ctx) throws CommandSyntaxException {
+        List<CompanionEntity> list = requireCompanions(ctx);
+        for (CompanionEntity c : list) {
+            c.clearHome();
+        }
+        if (!list.isEmpty()) {
+            ctx.getSource().sendFeedback(() -> Text.translatable("command.druzhok.home_cleared"), false);
+        }
+        return list.size();
+    }
+
     private static int call(CommandContext<ServerCommandSource> ctx) throws CommandSyntaxException {
         ServerPlayerEntity player = ctx.getSource().getPlayerOrThrow();
         List<CompanionEntity> list = requireCompanions(ctx);
@@ -96,8 +146,13 @@ public final class DruzhokCommand {
                     .append(c.getDisplayName().copy().formatted(Formatting.GOLD))
                     .append(Text.literal(" — ").formatted(Formatting.DARK_GRAY))
                     .append(Text.translatable("command.druzhok.info", level, progress, c.getMode().displayName(),
-                            Math.round(c.getHealth()), Math.round(c.getMaxHealth())));
+                            Math.round(c.getHealth()), Math.round(c.getMaxHealth()),
+                            c.getHunger(), CompanionEntity.MAX_HUNGER));
             ctx.getSource().sendFeedback(() -> line, false);
+            Text loves = c.isFavoriteKnown() ? c.getFavoriteFood().getName() : Text.literal("???");
+            Text hates = c.isDislikedKnown() ? c.getDislikedFood().getName() : Text.literal("???");
+            ctx.getSource().sendFeedback(() -> Text.translatable("command.druzhok.tastes", loves, hates)
+                    .formatted(Formatting.GRAY), false);
         }
         return list.size();
     }
@@ -115,5 +170,80 @@ public final class DruzhokCommand {
             ctx.getSource().sendFeedback(() -> line, false);
         }
         return 1;
+    }
+
+    private static int diary(CommandContext<ServerCommandSource> ctx) throws CommandSyntaxException {
+        List<CompanionEntity> list = requireCompanions(ctx);
+        for (CompanionEntity c : list) {
+            ctx.getSource().sendFeedback(() -> Text.translatable("diary.druzhok.title", c.getDisplayName())
+                    .formatted(Formatting.GOLD), false);
+            List<Diary.Entry> entries = c.getDiary().entries();
+            int from = Math.max(0, entries.size() - 10);
+            for (Diary.Entry e : entries.subList(from, entries.size())) {
+                ctx.getSource().sendFeedback(() -> Diary.render(e).formatted(Formatting.GRAY), false);
+            }
+            ctx.getSource().sendFeedback(() -> Text.translatable("command.druzhok.diary_hint")
+                    .formatted(Formatting.DARK_GRAY), false);
+        }
+        return list.size();
+    }
+
+    private static int say(CommandContext<ServerCommandSource> ctx) throws CommandSyntaxException {
+        ServerPlayerEntity player = ctx.getSource().getPlayerOrThrow();
+        String text = StringArgumentType.getString(ctx, "text");
+        if (!ChatHandler.onChat(player, text, true)) {
+            ctx.getSource().sendError(Text.translatable("command.druzhok.none"));
+            return 0;
+        }
+        return 1;
+    }
+
+    // ---------------------------------------------------------------- нейросеть
+
+    /** Настраивать нейросеть может оператор сервера или хозяин одиночного мира. */
+    private static boolean canConfigureAi(ServerCommandSource source) {
+        if (source.hasPermissionLevel(2)) return true;
+        ServerPlayerEntity player = source.getPlayer();
+        return player != null && source.getServer().isHost(player.getGameProfile());
+    }
+
+    private static int aiStatus(CommandContext<ServerCommandSource> ctx) {
+        AiConfig cfg = AiConfig.get();
+        String key = cfg.apiKey == null || cfg.apiKey.isBlank() ? "—"
+                : "****" + cfg.apiKey.substring(Math.max(0, cfg.apiKey.length() - 4));
+        ctx.getSource().sendFeedback(() -> Text.translatable("command.druzhok.ai_status",
+                Text.translatable(cfg.enabled ? "options.on" : "options.off"), cfg.apiUrl, cfg.model, key), false);
+        ctx.getSource().sendFeedback(() -> Text.translatable("command.druzhok.ai_help")
+                .formatted(Formatting.GRAY), false);
+        return 1;
+    }
+
+    private static int aiToggle(CommandContext<ServerCommandSource> ctx, boolean on) {
+        AiConfig cfg = AiConfig.get();
+        cfg.enabled = on;
+        cfg.save();
+        return aiStatus(ctx);
+    }
+
+    private static int aiPreset(CommandContext<ServerCommandSource> ctx, String preset) {
+        AiConfig cfg = AiConfig.get();
+        cfg.applyPreset(preset);
+        cfg.save();
+        return aiStatus(ctx);
+    }
+
+    private static int aiSet(CommandContext<ServerCommandSource> ctx, String field) {
+        AiConfig cfg = AiConfig.get();
+        String value = StringArgumentType.getString(ctx, "value").trim();
+        switch (field) {
+            case "url" -> cfg.apiUrl = value;
+            case "key" -> cfg.apiKey = value.equals("-") ? "" : value;
+            case "model" -> cfg.model = value;
+            default -> {
+                return 0;
+            }
+        }
+        cfg.save();
+        return aiStatus(ctx);
     }
 }
