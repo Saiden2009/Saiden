@@ -64,6 +64,10 @@ public class Druzhok implements ModInitializer {
                 DruzhokCommand.register(dispatcher));
 
         PayloadTypeRegistry.playS2C().register(SpeechPayload.ID, SpeechPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(com.saiden.druzhok.network.OrderPayload.ID,
+                com.saiden.druzhok.network.OrderPayload.CODEC);
+        net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.registerGlobalReceiver(
+                com.saiden.druzhok.network.OrderPayload.ID, com.saiden.druzhok.network.OrderPayload::handle);
         com.saiden.druzhok.speech.Voice.init();
         ChatHandler.register();
         ServerTickEvents.END_SERVER_TICK.register(RespawnState::tick);

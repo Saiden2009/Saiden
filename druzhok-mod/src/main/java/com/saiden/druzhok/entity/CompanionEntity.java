@@ -110,6 +110,9 @@ public class CompanionEntity extends TameableEntity {
             DataTracker.registerData(CompanionEntity.class, TrackedDataHandlerRegistry.INTEGER);
     private static final TrackedData<Integer> SKIN =
             DataTracker.registerData(CompanionEntity.class, TrackedDataHandlerRegistry.INTEGER);
+    /** Сытость для экрана навыков на клиенте (на сервере источник правды — поле hunger). */
+    private static final TrackedData<Integer> HUNGER_SYNC =
+            DataTracker.registerData(CompanionEntity.class, TrackedDataHandlerRegistry.INTEGER);
 
     private final SimpleInventory inventory = new SimpleInventory(INVENTORY_SIZE);
     @Nullable
@@ -195,6 +198,7 @@ public class CompanionEntity extends TameableEntity {
         builder.add(FRIENDSHIP, 0);
         builder.add(MODE, CompanionMode.FOLLOW.ordinal());
         builder.add(SKIN, CompanionSkin.BLACK.ordinal());
+        builder.add(HUNGER_SYNC, 20);
     }
 
     @Override
@@ -373,6 +377,15 @@ public class CompanionEntity extends TameableEntity {
             harvestedBlocks = 0;
             addFriendship(1);
         }
+    }
+
+    public void openBackpack(PlayerEntity player) {
+        openInventory(player);
+    }
+
+    /** Сытость 0–20, видна и на клиенте. */
+    public int getSyncedHunger() {
+        return this.dataTracker.get(HUNGER_SYNC);
     }
 
     private void openInventory(PlayerEntity player) {
@@ -1427,6 +1440,7 @@ public class CompanionEntity extends TameableEntity {
     private void tickLife() {
         World world = getWorld();
         ensureTastes();
+        this.dataTracker.set(HUNGER_SYNC, hunger);
 
         if (++hungerTimer >= 45) {
             hungerTimer = 0;
