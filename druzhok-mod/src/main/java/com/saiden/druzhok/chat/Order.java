@@ -2,7 +2,7 @@ package com.saiden.druzhok.chat;
 
 /** Приказ, понятый из речи игрока или из тега в ответе нейросети. */
 public enum Order {
-    FOLLOW("follow"), STAY("stay"), GUARD("guard"), MINE("mine"), WOOD("wood"), FARM("farm"),
+    FOLLOW("follow"), STAY("stay"), GUARD("guard"), MINE("mine"), WOOD("wood"), FARM("farm"), FISH("fish"),
     HOME("home"), SET_HOME("sethome"), COME("come");
 
     public final String tag;

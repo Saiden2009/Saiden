@@ -29,6 +29,7 @@ public final class OrderParser {
         if (has(t, "охраня", "сторож", "на пост", "guard", "protect this")) return Order.GUARD;
         if (has(t, "копа", "копни", "копай", "шахт", "руд", "добыва", "mine", "dig", "ore")) return Order.MINE;
         if (has(t, "руби", "рубить", "дерев", "дров", "лесоруб", "chop", "wood", "tree", "lumber")) return Order.WOOD;
+        if (has(t, "рыб", "удочк", "fish")) return Order.FISH;
         if (has(t, "урожай", "ферм", "грядк", "собери", "harvest", "farm", "crop")) return Order.FARM;
         if (has(t, "за мной", "следуй", "пошли", "пойдем", "идем", "follow", "let's go", "lets go")) return Order.FOLLOW;
         return null;

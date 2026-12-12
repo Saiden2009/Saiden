@@ -213,5 +213,6 @@
   "command.druzhok.skin": "Теперь Дружок — %s.",
   "subtitles.druzhok.voice.calm": "Дружок мяукает",
   "subtitles.druzhok.voice.mad": "Дружок ворчит",
-  "subtitles.druzhok.voice.purr": "Дружок мурчит"
+  "subtitles.druzhok.voice.purr": "Дружок мурчит",
+  "mode.druzhok.fish": "Рыбачить"
 }

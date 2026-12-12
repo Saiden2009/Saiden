@@ -216,6 +216,9 @@ public class CompanionEntity extends TameableEntity {
         });
         this.goalSelector.add(6, new GuardPostGoal(this));
         this.goalSelector.add(7, new WorkGoal(this));
+        this.goalSelector.add(7, new com.saiden.druzhok.entity.goal.HerdGoal(this));
+        this.goalSelector.add(7, new com.saiden.druzhok.entity.goal.FishGoal(this));
+        this.goalSelector.add(7, new com.saiden.druzhok.entity.goal.HomeChoresGoal(this));
         this.goalSelector.add(7, new GoHomeGoal(this));
         this.goalSelector.add(8, new WanderAroundFarGoal(this, 0.8));
         this.goalSelector.add(9, new LookAtEntityGoal(this, PlayerEntity.class, 8.0f));
@@ -410,6 +413,8 @@ public class CompanionEntity extends TameableEntity {
                 equipBest(s -> toolScore(s, Blocks.OAK_LOG.getDefaultState()));
             } else if (!fighting && mode == CompanionMode.FARM) {
                 equipBest(s -> s.isIn(ItemTags.HOES) ? 1 : 0);
+            } else if (!fighting && mode == CompanionMode.FISH) {
+                equipBest(s -> s.isOf(Items.FISHING_ROD) ? 1 : 0);
             } else {
                 equipBest(CompanionEntity::weaponScore);
             }
@@ -1592,13 +1597,14 @@ public class CompanionEntity extends TameableEntity {
     /** Выполнить приказ из чата. speak — сказать стандартную реплику-подтверждение. */
     public void executeOrder(Order order, ServerPlayerEntity player, boolean speak) {
         switch (order) {
-            case FOLLOW, STAY, GUARD, MINE, WOOD, FARM -> {
+            case FOLLOW, STAY, GUARD, MINE, WOOD, FARM, FISH -> {
                 CompanionMode mode = switch (order) {
                     case STAY -> CompanionMode.STAY;
                     case GUARD -> CompanionMode.GUARD;
                     case MINE -> CompanionMode.MINE;
                     case WOOD -> CompanionMode.WOOD;
                     case FARM -> CompanionMode.FARM;
+                    case FISH -> CompanionMode.FISH;
                     default -> CompanionMode.FOLLOW;
                 };
                 if (!setMode(mode)) {

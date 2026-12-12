@@ -9,6 +9,7 @@ public enum CompanionMode {
     MINE("mine", Skill.WORKER),
     WOOD("wood", Skill.WORKER),
     FARM("farm", Skill.WORKER),
+    FISH("fish", Skill.WORKER),
     HOME("home", Skill.COMPANION);
 
     public final String key;
@@ -20,7 +21,7 @@ public enum CompanionMode {
     }
 
     public boolean isWork() {
-        return this == MINE || this == WOOD || this == FARM;
+        return this == MINE || this == WOOD || this == FARM || this == FISH;
     }
 
     public Text displayName() {
