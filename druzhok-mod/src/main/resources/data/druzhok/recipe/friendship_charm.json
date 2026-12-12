@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " S ",
+    "GEG",
+    " B "
+  ],
+  "key": {
+    "S": { "item": "minecraft:string" },
+    "G": { "item": "minecraft:gold_ingot" },
+    "E": { "item": "minecraft:emerald" },
+    "B": { "item": "minecraft:bread" }
+  },
+  "result": { "id": "druzhok:friendship_charm", "count": 1 }
+}

@@ -1,0 +1,614 @@
+package com.saiden.druzhok.entity;
+
+import com.saiden.druzhok.entity.goal.GuardPostGoal;
+import com.saiden.druzhok.entity.goal.WorkGoal;
+import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
+import net.minecraft.component.DataComponentTypes;
+import net.minecraft.component.type.AttributeModifiersComponent;
+import net.minecraft.component.type.FoodComponent;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityType;
+import net.minecraft.entity.EquipmentSlot;
+import net.minecraft.entity.ItemEntity;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.ai.goal.ActiveTargetGoal;
+import net.minecraft.entity.ai.goal.AttackWithOwnerGoal;
+import net.minecraft.entity.ai.goal.FollowOwnerGoal;
+import net.minecraft.entity.ai.goal.LookAroundGoal;
+import net.minecraft.entity.ai.goal.LookAtEntityGoal;
+import net.minecraft.entity.ai.goal.MeleeAttackGoal;
+import net.minecraft.entity.ai.goal.RevengeGoal;
+import net.minecraft.entity.ai.goal.SitGoal;
+import net.minecraft.entity.ai.goal.SwimGoal;
+import net.minecraft.entity.ai.goal.TrackOwnerAttackerGoal;
+import net.minecraft.entity.ai.goal.WanderAroundFarGoal;
+import net.minecraft.entity.attribute.DefaultAttributeContainer;
+import net.minecraft.entity.attribute.EntityAttributes;
+import net.minecraft.entity.damage.DamageSource;
+import net.minecraft.entity.data.DataTracker;
+import net.minecraft.entity.data.TrackedData;
+import net.minecraft.entity.data.TrackedDataHandlerRegistry;
+import net.minecraft.entity.effect.StatusEffectInstance;
+import net.minecraft.entity.effect.StatusEffects;
+import net.minecraft.entity.mob.CreeperEntity;
+import net.minecraft.entity.mob.GhastEntity;
+import net.minecraft.entity.mob.HostileEntity;
+import net.minecraft.entity.mob.MobEntity;
+import net.minecraft.entity.passive.PassiveEntity;
+import net.minecraft.entity.passive.TameableEntity;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.inventory.SimpleInventory;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtElement;
+import net.minecraft.registry.tag.ItemTags;
+import net.minecraft.screen.GenericContainerScreenHandler;
+import net.minecraft.screen.SimpleNamedScreenHandlerFactory;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.sound.SoundEvents;
+import net.minecraft.text.Text;
+import net.minecraft.util.ActionResult;
+import net.minecraft.util.Formatting;
+import net.minecraft.util.Hand;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.World;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
+
+public class CompanionEntity extends TameableEntity {
+    /** Очки дружбы, необходимые для каждого уровня (индекс = уровень - 1). */
+    public static final int[] LEVEL_THRESHOLDS = {0, 50, 120, 220, 350, 500, 700, 950, 1250, 1600};
+    public static final int MAX_LEVEL = LEVEL_THRESHOLDS.length;
+    public static final int MAX_FRIENDSHIP = 2000;
+    public static final int INVENTORY_SIZE = 27;
+
+    private static final TrackedData<Integer> FRIENDSHIP =
+            DataTracker.registerData(CompanionEntity.class, TrackedDataHandlerRegistry.INTEGER);
+    private static final TrackedData<Integer> MODE =
+            DataTracker.registerData(CompanionEntity.class, TrackedDataHandlerRegistry.INTEGER);
+
+    private final SimpleInventory inventory = new SimpleInventory(INVENTORY_SIZE);
+    @Nullable
+    private BlockPos guardPos;
+    private int treatCooldown;
+    private int healOwnerCooldown;
+    private int rescueCooldown;
+    private int harvestedBlocks;
+
+    public CompanionEntity(EntityType<? extends TameableEntity> type, World world) {
+        super(type, world);
+        this.setEquipmentDropChance(EquipmentSlot.MAINHAND, 2.0f);
+        this.setCanPickUpLoot(false);
+    }
+
+    public static DefaultAttributeContainer.Builder createCompanionAttributes() {
+        return MobEntity.createMobAttributes()
+                .add(EntityAttributes.GENERIC_MAX_HEALTH, 20.0)
+                .add(EntityAttributes.GENERIC_MOVEMENT_SPEED, 0.3)
+                .add(EntityAttributes.GENERIC_ATTACK_DAMAGE, 3.0)
+                .add(EntityAttributes.GENERIC_ARMOR, 0.0)
+                .add(EntityAttributes.GENERIC_FOLLOW_RANGE, 32.0);
+    }
+
+    @Override
+    protected void initDataTracker(DataTracker.Builder builder) {
+        super.initDataTracker(builder);
+        builder.add(FRIENDSHIP, 0);
+        builder.add(MODE, CompanionMode.FOLLOW.ordinal());
+    }
+
+    @Override
+    protected void initGoals() {
+        this.goalSelector.add(1, new SwimGoal(this));
+        this.goalSelector.add(2, new SitGoal(this));
+        this.goalSelector.add(3, new MeleeAttackGoal(this, 1.2, true));
+        this.goalSelector.add(4, new FollowOwnerGoal(this, 1.0, 8.0f, 2.5f) {
+            @Override
+            public boolean canStart() {
+                return getMode() == CompanionMode.FOLLOW && super.canStart();
+            }
+
+            @Override
+            public boolean shouldContinue() {
+                return getMode() == CompanionMode.FOLLOW && super.shouldContinue();
+            }
+        });
+        this.goalSelector.add(5, new GuardPostGoal(this));
+        this.goalSelector.add(6, new WorkGoal(this));
+        this.goalSelector.add(8, new WanderAroundFarGoal(this, 0.8));
+        this.goalSelector.add(9, new LookAtEntityGoal(this, PlayerEntity.class, 8.0f));
+        this.goalSelector.add(10, new LookAroundGoal(this));
+
+        this.targetSelector.add(1, new TrackOwnerAttackerGoal(this));
+        this.targetSelector.add(2, new AttackWithOwnerGoal(this));
+        this.targetSelector.add(3, new RevengeGoal(this).setGroupRevenge());
+        this.targetSelector.add(4, new ActiveTargetGoal<>(this, HostileEntity.class, 10, true, false, this::shouldHunt));
+    }
+
+    // ---------------------------------------------------------------- дружба
+
+    public int getFriendship() {
+        return this.dataTracker.get(FRIENDSHIP);
+    }
+
+    public int getCompanionLevel() {
+        return levelFor(getFriendship());
+    }
+
+    public static int levelFor(int friendship) {
+        int level = 1;
+        for (int i = 0; i < LEVEL_THRESHOLDS.length; i++) {
+            if (friendship >= LEVEL_THRESHOLDS[i]) level = i + 1;
+        }
+        return level;
+    }
+
+    public boolean hasSkill(Skill skill) {
+        return getCompanionLevel() >= skill.level;
+    }
+
+    public void setFriendship(int value) {
+        int oldLevel = getCompanionLevel();
+        this.dataTracker.set(FRIENDSHIP, Math.max(0, Math.min(MAX_FRIENDSHIP, value)));
+        int newLevel = getCompanionLevel();
+        if (newLevel != oldLevel) {
+            applyLevelStats(newLevel > oldLevel);
+            if (newLevel > oldLevel) onLevelUp(oldLevel, newLevel);
+        }
+    }
+
+    public void addFriendship(int amount) {
+        if (amount == 0) return;
+        setFriendship(getFriendship() + amount);
+        if (amount > 0) {
+            this.getWorld().sendEntityStatus(this, (byte) 7); // сердечки
+        } else {
+            this.getWorld().sendEntityStatus(this, (byte) 6); // дымок
+        }
+    }
+
+    private void onLevelUp(int oldLevel, int newLevel) {
+        this.playSound(SoundEvents.ENTITY_PLAYER_LEVELUP, 1.0f, 1.0f);
+        notifyOwner(Text.translatable("message.druzhok.level_up", getDisplayName(), newLevel)
+                .formatted(Formatting.GOLD));
+        for (Skill skill : Skill.values()) {
+            if (skill.level > oldLevel && skill.level <= newLevel) {
+                notifyOwner(Text.translatable("message.druzhok.skill_unlocked",
+                        skill.displayName().copy().formatted(Formatting.AQUA), skill.description())
+                        .formatted(Formatting.GRAY));
+            }
+        }
+    }
+
+    /** Характеристики растут вместе с уровнем дружбы. */
+    private void applyLevelStats(boolean refill) {
+        int level = getCompanionLevel();
+        setBase(EntityAttributes.GENERIC_MAX_HEALTH, 20.0 + 3.0 * (level - 1));
+        setBase(EntityAttributes.GENERIC_ATTACK_DAMAGE, 3.0 + 0.5 * (level - 1));
+        setBase(EntityAttributes.GENERIC_ARMOR, level / 2.0);
+        setBase(EntityAttributes.GENERIC_MOVEMENT_SPEED, hasSkill(Skill.SWIFT) ? 0.36 : 0.3);
+        if (refill) {
+            this.setHealth(this.getMaxHealth());
+        } else if (this.getHealth() > this.getMaxHealth()) {
+            this.setHealth(this.getMaxHealth());
+        }
+    }
+
+    private void setBase(net.minecraft.registry.entry.RegistryEntry<net.minecraft.entity.attribute.EntityAttribute> attr,
+                         double value) {
+        var instance = this.getAttributeInstance(attr);
+        if (instance != null) instance.setBaseValue(value);
+    }
+
+    // ---------------------------------------------------------------- режимы
+
+    public CompanionMode getMode() {
+        int i = this.dataTracker.get(MODE);
+        CompanionMode[] all = CompanionMode.values();
+        return i >= 0 && i < all.length ? all[i] : CompanionMode.FOLLOW;
+    }
+
+    /** @return false, если режим ещё не открыт на текущем уровне */
+    public boolean setMode(CompanionMode mode) {
+        if (!hasSkill(mode.requiredSkill)) return false;
+        this.dataTracker.set(MODE, mode.ordinal());
+        boolean stay = mode == CompanionMode.STAY;
+        this.setSitting(stay);
+        this.setInSittingPose(stay);
+        this.getNavigation().stop();
+        if (stay) this.setTarget(null);
+        this.guardPos = mode == CompanionMode.GUARD ? this.getBlockPos() : null;
+        return true;
+    }
+
+    public CompanionMode nextUnlockedMode() {
+        CompanionMode[] all = CompanionMode.values();
+        int start = getMode().ordinal();
+        for (int step = 1; step <= all.length; step++) {
+            CompanionMode candidate = all[(start + step) % all.length];
+            if (hasSkill(candidate.requiredSkill)) return candidate;
+        }
+        return CompanionMode.FOLLOW;
+    }
+
+    @Nullable
+    public BlockPos getGuardPos() {
+        return guardPos;
+    }
+
+    // ---------------------------------------------------------------- инвентарь
+
+    public SimpleInventory getInventory() {
+        return inventory;
+    }
+
+    /** Кладёт предмет в рюкзак, возвращает то, что не поместилось. */
+    public ItemStack insertStack(ItemStack stack) {
+        return inventory.addStack(stack);
+    }
+
+    public boolean hasToolFor(BlockState state) {
+        if (!state.isToolRequired()) return true;
+        if (getMainHandStack().isSuitableFor(state)) return true;
+        for (int i = 0; i < inventory.size(); i++) {
+            if (inventory.getStack(i).isSuitableFor(state)) return true;
+        }
+        return false;
+    }
+
+    public void onBlockHarvested() {
+        if (++harvestedBlocks >= 25) {
+            harvestedBlocks = 0;
+            addFriendship(1);
+        }
+    }
+
+    private void openInventory(PlayerEntity player) {
+        player.openHandledScreen(new SimpleNamedScreenHandlerFactory(
+                (syncId, playerInv, p) -> GenericContainerScreenHandler.createGeneric9x3(syncId, playerInv, inventory),
+                Text.translatable("container.druzhok.backpack", getDisplayName())));
+    }
+
+    private static double weaponScore(ItemStack stack) {
+        if (stack.isEmpty()) return 0;
+        double score = 0;
+        AttributeModifiersComponent mods = stack.getOrDefault(DataComponentTypes.ATTRIBUTE_MODIFIERS,
+                AttributeModifiersComponent.DEFAULT);
+        for (AttributeModifiersComponent.Entry entry : mods.modifiers()) {
+            if (entry.attribute().equals(EntityAttributes.GENERIC_ATTACK_DAMAGE)) {
+                score += entry.modifier().value();
+            }
+        }
+        return score;
+    }
+
+    private static double toolScore(ItemStack stack, BlockState sample) {
+        if (stack.isEmpty()) return 0;
+        float speed = stack.getMiningSpeedMultiplier(sample);
+        return speed > 1.0f ? speed : 0;
+    }
+
+    /** Берёт в руку лучший предмет для текущего занятия. */
+    private void updateEquipment() {
+        CompanionMode mode = getMode();
+        boolean fighting = getTarget() != null;
+        java.util.function.ToDoubleFunction<ItemStack> score;
+        if (!fighting && mode == CompanionMode.MINE) {
+            score = s -> toolScore(s, Blocks.STONE.getDefaultState());
+        } else if (!fighting && mode == CompanionMode.WOOD) {
+            score = s -> toolScore(s, Blocks.OAK_LOG.getDefaultState());
+        } else if (!fighting && mode == CompanionMode.FARM) {
+            score = s -> s.isIn(ItemTags.HOES) ? 1 : 0;
+        } else {
+            score = CompanionEntity::weaponScore;
+        }
+        ItemStack hand = getMainHandStack();
+        double best = score.applyAsDouble(hand);
+        int bestSlot = -1;
+        for (int i = 0; i < inventory.size(); i++) {
+            double s = score.applyAsDouble(inventory.getStack(i));
+            if (s > best) {
+                best = s;
+                bestSlot = i;
+            }
+        }
+        if (bestSlot >= 0) {
+            ItemStack chosen = inventory.getStack(bestSlot);
+            inventory.setStack(bestSlot, hand);
+            equipStack(EquipmentSlot.MAINHAND, chosen);
+        }
+    }
+
+    private void pickUpNearbyItems() {
+        List<ItemEntity> items = getWorld().getEntitiesByClass(ItemEntity.class,
+                getBoundingBox().expand(1.5, 0.5, 1.5), e -> e.isAlive() && !e.cannotPickup());
+        for (ItemEntity item : items) {
+            ItemStack stack = item.getStack();
+            int before = stack.getCount();
+            ItemStack rest = insertStack(stack.copy());
+            int taken = before - rest.getCount();
+            if (taken > 0) {
+                sendPickup(item, taken);
+                if (rest.isEmpty()) {
+                    item.discard();
+                } else {
+                    item.setStack(rest);
+                }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- взаимодействие
+
+    @Override
+    public ActionResult interactMob(PlayerEntity player, Hand hand) {
+        ItemStack stack = player.getStackInHand(hand);
+        World world = getWorld();
+        if (world.isClient) {
+            return (!isTamed() || isOwner(player)) ? ActionResult.SUCCESS : ActionResult.PASS;
+        }
+
+        if (!isTamed()) {
+            bindToOwner(player);
+            player.sendMessage(Text.translatable("message.druzhok.summoned", getDisplayName()), false);
+            return ActionResult.SUCCESS;
+        }
+
+        if (!isOwner(player)) {
+            LivingEntity owner = getOwner();
+            Text ownerName = owner != null ? owner.getDisplayName() : Text.literal("?");
+            player.sendMessage(Text.translatable("message.druzhok.not_yours", getDisplayName(), ownerName), true);
+            return ActionResult.PASS;
+        }
+
+        if (player.isSneaking() && stack.isEmpty()) {
+            openInventory(player);
+            return ActionResult.SUCCESS;
+        }
+
+        if (stack.isOf(Items.STICK)) {
+            CompanionMode next = nextUnlockedMode();
+            setMode(next);
+            player.sendMessage(Text.translatable("message.druzhok.mode", getDisplayName(), next.displayName()), true);
+            return ActionResult.SUCCESS;
+        }
+
+        FoodComponent food = stack.get(DataComponentTypes.FOOD);
+        if (food != null) {
+            feed(player, stack, food);
+            return ActionResult.SUCCESS;
+        }
+
+        int giftValue = giftValue(stack);
+        if (giftValue > 0) {
+            if (treatCooldown > 0) {
+                player.sendMessage(Text.translatable("message.druzhok.busy", getDisplayName()), true);
+                return ActionResult.SUCCESS;
+            }
+            stack.decrementUnlessCreative(1, player);
+            treatCooldown = 100;
+            addFriendship(giftValue);
+            playSound(SoundEvents.ENTITY_VILLAGER_YES, 1.0f, 1.2f);
+            player.sendMessage(Text.translatable("message.druzhok.gift", getDisplayName(), giftValue), true);
+            return ActionResult.SUCCESS;
+        }
+
+        if (stack.isEmpty()) {
+            CompanionMode next = getMode() == CompanionMode.STAY ? CompanionMode.FOLLOW : CompanionMode.STAY;
+            setMode(next);
+            player.sendMessage(Text.translatable("message.druzhok.mode", getDisplayName(), next.displayName()), true);
+            return ActionResult.SUCCESS;
+        }
+
+        return ActionResult.PASS;
+    }
+
+    private void feed(PlayerEntity player, ItemStack stack, FoodComponent food) {
+        boolean hurt = getHealth() < getMaxHealth();
+        if (!hurt && treatCooldown > 0) {
+            player.sendMessage(Text.translatable("message.druzhok.full", getDisplayName()), true);
+            return;
+        }
+        heal(Math.max(1, food.nutrition()));
+        playSound(SoundEvents.ENTITY_GENERIC_EAT, 1.0f, 1.0f);
+        stack.decrementUnlessCreative(1, player);
+        if (treatCooldown <= 0) {
+            treatCooldown = 100;
+            addFriendship(Math.max(1, food.nutrition()));
+        }
+    }
+
+    public static int giftValue(ItemStack stack) {
+        if (stack.isOf(Items.DIAMOND)) return 40;
+        if (stack.isOf(Items.EMERALD)) return 30;
+        if (stack.isOf(Items.CAKE)) return 25;
+        if (stack.isOf(Items.GOLD_INGOT)) return 15;
+        if (stack.isOf(Items.COOKIE)) return 10;
+        if (stack.isIn(ItemTags.SMALL_FLOWERS)) return 8;
+        return 0;
+    }
+
+    public void bindToOwner(PlayerEntity player) {
+        this.setOwner(player);
+        this.setPersistent();
+        this.getNavigation().stop();
+        this.setTarget(null);
+        this.setMode(CompanionMode.FOLLOW);
+        this.applyLevelStats(true);
+        this.getWorld().sendEntityStatus(this, (byte) 7);
+    }
+
+    public void notifyOwner(Text text) {
+        if (getOwner() instanceof PlayerEntity player) {
+            player.sendMessage(text, false);
+        }
+    }
+
+    // ---------------------------------------------------------------- бой
+
+    private boolean shouldHunt(LivingEntity target) {
+        if (!hasSkill(Skill.COLLECTOR) || !isTamed()) return false;
+        if (target instanceof CreeperEntity) return false;
+        if (getHealth() < getMaxHealth() * 0.3f) return false;
+        CompanionMode mode = getMode();
+        return switch (mode) {
+            case STAY -> false;
+            case FOLLOW -> getOwner() != null && target.squaredDistanceTo(getOwner()) < 16 * 16;
+            case GUARD -> guardPos != null && target.getBlockPos().isWithinDistance(guardPos, 16);
+            default -> target.squaredDistanceTo(this) < 10 * 10;
+        };
+    }
+
+    @Override
+    public boolean canAttackWithOwner(LivingEntity target, LivingEntity owner) {
+        if (target instanceof CreeperEntity || target instanceof GhastEntity) return false;
+        if (target instanceof TameableEntity tameable) {
+            return !tameable.isTamed() || tameable.getOwner() != owner;
+        }
+        if (target instanceof PlayerEntity targetPlayer && owner instanceof PlayerEntity ownerPlayer) {
+            return ownerPlayer.shouldDamagePlayer(targetPlayer);
+        }
+        return true;
+    }
+
+    @Override
+    public boolean damage(DamageSource source, float amount) {
+        Entity attacker = source.getAttacker();
+        if (attacker instanceof PlayerEntity player && isOwner(player)) {
+            if (!getWorld().isClient) {
+                addFriendship(-10);
+                player.sendMessage(Text.translatable("message.druzhok.ouch", getDisplayName()), true);
+            }
+            return false;
+        }
+        if (attacker instanceof CompanionEntity other && other.getOwner() == getOwner() && getOwner() != null) {
+            return false;
+        }
+        return super.damage(source, amount);
+    }
+
+    @Override
+    public boolean onKilledOther(ServerWorld world, LivingEntity other) {
+        if (other instanceof HostileEntity) {
+            addFriendship(3);
+        }
+        return super.onKilledOther(world, other);
+    }
+
+    @Override
+    protected void dropInventory() {
+        super.dropInventory();
+        for (int i = 0; i < inventory.size(); i++) {
+            ItemStack stack = inventory.removeStack(i);
+            if (!stack.isEmpty()) dropStack(stack);
+        }
+    }
+
+    // ---------------------------------------------------------------- тик
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (getWorld().isClient || !isAlive()) return;
+
+        if (treatCooldown > 0) treatCooldown--;
+        if (healOwnerCooldown > 0) healOwnerCooldown--;
+        if (rescueCooldown > 0) rescueCooldown--;
+
+        if (age % 10 == 0 && hasSkill(Skill.COLLECTOR) && !isSitting()) {
+            pickUpNearbyItems();
+        }
+        if (age % 20 == 0) {
+            updateEquipment();
+            tickSkills();
+        }
+        if (getMode() == CompanionMode.GUARD && guardPos != null && getTarget() != null
+                && !getTarget().getBlockPos().isWithinDistance(guardPos, 24)) {
+            setTarget(null);
+        }
+    }
+
+    private void tickSkills() {
+        int regenInterval = hasSkill(Skill.TOUGH) ? 100 : 400;
+        if (age % regenInterval == 0 && getHealth() < getMaxHealth()) {
+            heal(1.0f);
+        }
+
+        if (!(getOwner() instanceof PlayerEntity owner) || !owner.isAlive() || owner.getWorld() != getWorld()) {
+            return;
+        }
+        double distSq = squaredDistanceTo(owner);
+
+        if (age % 1200 == 0 && distSq < 16 * 16) {
+            addFriendship(2); // просто проводим время вместе
+        }
+
+        if (hasSkill(Skill.HEALER) && healOwnerCooldown <= 0 && distSq < 8 * 8
+                && owner.getHealth() < owner.getMaxHealth() * 0.5f) {
+            owner.addStatusEffect(new StatusEffectInstance(StatusEffects.REGENERATION, 100, 1), this);
+            healOwnerCooldown = 600;
+            getWorld().sendEntityStatus(this, (byte) 7);
+        }
+
+        if (hasSkill(Skill.NIGHT_EYES) && distSq < 16 * 16
+                && getWorld().getLightLevel(owner.getBlockPos()) < 5) {
+            StatusEffectInstance current = owner.getStatusEffect(StatusEffects.NIGHT_VISION);
+            if (current == null || (current.getDuration() < 240 && !current.isInfinite())) {
+                owner.addStatusEffect(new StatusEffectInstance(StatusEffects.NIGHT_VISION, 400, 0, true, false), this);
+            }
+        }
+
+        if (hasSkill(Skill.BEST_FRIEND) && rescueCooldown <= 0 && distSq < 16 * 16
+                && owner.getHealth() < owner.getMaxHealth() * 0.3f) {
+            owner.addStatusEffect(new StatusEffectInstance(StatusEffects.RESISTANCE, 200, 1), this);
+            owner.addStatusEffect(new StatusEffectInstance(StatusEffects.ABSORPTION, 400, 1), this);
+            rescueCooldown = 2400;
+            owner.sendMessage(Text.translatable("message.druzhok.rescue", getDisplayName())
+                    .formatted(Formatting.GREEN), false);
+        }
+    }
+
+    // ---------------------------------------------------------------- сохранение
+
+    @Override
+    public void writeCustomDataToNbt(NbtCompound nbt) {
+        super.writeCustomDataToNbt(nbt);
+        nbt.putInt("Friendship", getFriendship());
+        nbt.putString("Mode", getMode().key);
+        nbt.put("Backpack", inventory.toNbtList(getRegistryManager()));
+        if (guardPos != null) nbt.putLong("GuardPos", guardPos.asLong());
+        nbt.putInt("Harvested", harvestedBlocks);
+    }
+
+    @Override
+    public void readCustomDataFromNbt(NbtCompound nbt) {
+        super.readCustomDataFromNbt(nbt);
+        this.dataTracker.set(FRIENDSHIP, nbt.getInt("Friendship"));
+        this.dataTracker.set(MODE, CompanionMode.byKey(nbt.getString("Mode")).ordinal());
+        inventory.readNbtList(nbt.getList("Backpack", NbtElement.COMPOUND_TYPE), getRegistryManager());
+        guardPos = nbt.contains("GuardPos") ? BlockPos.fromLong(nbt.getLong("GuardPos")) : null;
+        harvestedBlocks = nbt.getInt("Harvested");
+        applyLevelStats(false);
+    }
+
+    // ---------------------------------------------------------------- прочее
+
+    @Override
+    public boolean isBreedingItem(ItemStack stack) {
+        return false;
+    }
+
+    @Nullable
+    @Override
+    public PassiveEntity createChild(ServerWorld world, PassiveEntity entity) {
+        return null;
+    }
+
+    @Override
+    public boolean canImmediatelyDespawn(double distanceSquared) {
+        return false;
+    }
+}

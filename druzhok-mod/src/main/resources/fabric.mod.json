@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "druzhok",
+  "version": "${version}",
+  "name": "Дружок",
+  "description": "Верный друг-компаньон: дружба, навыки, работа, бой и мультиплеер.",
+  "authors": ["Saiden"],
+  "license": "MIT",
+  "icon": "assets/druzhok/icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["com.saiden.druzhok.Druzhok"],
+    "client": ["com.saiden.druzhok.client.DruzhokClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.1",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
