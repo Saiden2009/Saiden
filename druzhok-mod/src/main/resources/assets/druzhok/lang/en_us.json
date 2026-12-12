@@ -3,14 +3,12 @@
   "item.druzhok.friendship_charm": "Friendship Charm",
   "item.druzhok.companion_spawn_egg": "Druzhok Spawn Egg",
   "container.druzhok.backpack": "Backpack: %s",
-
   "mode.druzhok.follow": "Follow",
   "mode.druzhok.stay": "Stay",
   "mode.druzhok.guard": "Guard",
   "mode.druzhok.mine": "Mine ores",
   "mode.druzhok.wood": "Chop trees",
   "mode.druzhok.farm": "Harvest crops",
-
   "skill.druzhok.companion": "Companion",
   "skill.druzhok.companion.desc": "follows you, sits on command and defends you",
   "skill.druzhok.collector": "Collector",
@@ -31,7 +29,6 @@
   "skill.druzhok.master.desc": "works twice as fast",
   "skill.druzhok.best_friend": "Best Friend",
   "skill.druzhok.best_friend.desc": "saves you in mortal danger: resistance and absorption",
-
   "message.druzhok.summoned": "%s is now your friend!",
   "message.druzhok.not_yours": "%s is %s's friend",
   "message.druzhok.mode": "%s: %s",
@@ -42,10 +39,11 @@
   "message.druzhok.level_up": "★ %s reached friendship level %s!",
   "message.druzhok.skill_unlocked": "New skill: %s — %s",
   "message.druzhok.rescue": "%s has your back!",
-
   "command.druzhok.none": "None of your friends are nearby",
   "command.druzhok.locked": "%s can't do that yet (needs friendship level %s)",
   "command.druzhok.called": "Friends called: %s",
   "command.druzhok.max_level": "max",
-  "command.druzhok.info": "level %s (friendship %s), mode: %s, health %s/%s"
+  "command.druzhok.info": "level %s (friendship %s), mode: %s, health %s/%s",
+  "message.druzhok.took": "%s took: %s",
+  "message.druzhok.backpack_full": "%s's backpack is full"
 }

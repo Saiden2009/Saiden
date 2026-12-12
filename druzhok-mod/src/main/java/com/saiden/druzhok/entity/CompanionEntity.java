@@ -40,7 +40,16 @@ import net.minecraft.entity.passive.TameableEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.inventory.SimpleInventory;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.ArmorItem;
+import net.minecraft.item.ArrowItem;
+import net.minecraft.item.BowItem;
 import net.minecraft.item.Items;
+import net.minecraft.item.MiningToolItem;
+import net.minecraft.item.SwordItem;
+import net.minecraft.entity.projectile.PersistentProjectileEntity;
+import net.minecraft.entity.projectile.ProjectileUtil;
+import net.minecraft.registry.tag.DamageTypeTags;
+import com.saiden.druzhok.entity.goal.CompanionBowGoal;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
 import net.minecraft.registry.tag.ItemTags;
@@ -77,10 +86,17 @@ public class CompanionEntity extends TameableEntity {
     private int healOwnerCooldown;
     private int rescueCooldown;
     private int harvestedBlocks;
+    private boolean usingBow;
+
+    private static final EquipmentSlot[] ARMOR_SLOTS =
+            {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
 
     public CompanionEntity(EntityType<? extends TameableEntity> type, World world) {
         super(type, world);
         this.setEquipmentDropChance(EquipmentSlot.MAINHAND, 2.0f);
+        for (EquipmentSlot slot : ARMOR_SLOTS) {
+            this.setEquipmentDropChance(slot, 2.0f); // броня всегда выпадает при смерти
+        }
         this.setCanPickUpLoot(false);
     }
 
@@ -104,8 +120,9 @@ public class CompanionEntity extends TameableEntity {
     protected void initGoals() {
         this.goalSelector.add(1, new SwimGoal(this));
         this.goalSelector.add(2, new SitGoal(this));
-        this.goalSelector.add(3, new MeleeAttackGoal(this, 1.2, true));
-        this.goalSelector.add(4, new FollowOwnerGoal(this, 1.0, 8.0f, 2.5f) {
+        this.goalSelector.add(3, new CompanionBowGoal(this));
+        this.goalSelector.add(4, new MeleeAttackGoal(this, 1.2, true));
+        this.goalSelector.add(5, new FollowOwnerGoal(this, 1.0, 8.0f, 2.5f) {
             @Override
             public boolean canStart() {
                 return getMode() == CompanionMode.FOLLOW && super.canStart();
@@ -116,8 +133,8 @@ public class CompanionEntity extends TameableEntity {
                 return getMode() == CompanionMode.FOLLOW && super.shouldContinue();
             }
         });
-        this.goalSelector.add(5, new GuardPostGoal(this));
-        this.goalSelector.add(6, new WorkGoal(this));
+        this.goalSelector.add(6, new GuardPostGoal(this));
+        this.goalSelector.add(7, new WorkGoal(this));
         this.goalSelector.add(8, new WanderAroundFarGoal(this, 0.8));
         this.goalSelector.add(9, new LookAtEntityGoal(this, PlayerEntity.class, 8.0f));
         this.goalSelector.add(10, new LookAroundGoal(this));
@@ -291,20 +308,27 @@ public class CompanionEntity extends TameableEntity {
         return speed > 1.0f ? speed : 0;
     }
 
-    /** Берёт в руку лучший предмет для текущего занятия. */
+    /** Берёт в руку лучший предмет для текущего занятия и надевает лучшую броню. */
     private void updateEquipment() {
-        CompanionMode mode = getMode();
-        boolean fighting = getTarget() != null;
-        java.util.function.ToDoubleFunction<ItemStack> score;
-        if (!fighting && mode == CompanionMode.MINE) {
-            score = s -> toolScore(s, Blocks.STONE.getDefaultState());
-        } else if (!fighting && mode == CompanionMode.WOOD) {
-            score = s -> toolScore(s, Blocks.OAK_LOG.getDefaultState());
-        } else if (!fighting && mode == CompanionMode.FARM) {
-            score = s -> s.isIn(ItemTags.HOES) ? 1 : 0;
+        if (usingBow) {
+            equipBow();
         } else {
-            score = CompanionEntity::weaponScore;
+            CompanionMode mode = getMode();
+            boolean fighting = getTarget() != null;
+            if (!fighting && mode == CompanionMode.MINE) {
+                equipBest(s -> toolScore(s, Blocks.STONE.getDefaultState()));
+            } else if (!fighting && mode == CompanionMode.WOOD) {
+                equipBest(s -> toolScore(s, Blocks.OAK_LOG.getDefaultState()));
+            } else if (!fighting && mode == CompanionMode.FARM) {
+                equipBest(s -> s.isIn(ItemTags.HOES) ? 1 : 0);
+            } else {
+                equipBest(CompanionEntity::weaponScore);
+            }
         }
+        equipBestArmor();
+    }
+
+    private void equipBest(java.util.function.ToDoubleFunction<ItemStack> score) {
         ItemStack hand = getMainHandStack();
         double best = score.applyAsDouble(hand);
         int bestSlot = -1;
@@ -320,6 +344,140 @@ public class CompanionEntity extends TameableEntity {
             inventory.setStack(bestSlot, hand);
             equipStack(EquipmentSlot.MAINHAND, chosen);
         }
+    }
+
+    // ---------------------------------------------------------------- броня
+
+    private static double armorScore(ItemStack stack, EquipmentSlot slot) {
+        if (stack.getItem() instanceof ArmorItem armor && armor.getSlotType() == slot) {
+            return 1.0 + armor.getProtection() + armor.getToughness() * 0.5;
+        }
+        return 0;
+    }
+
+    private void equipBestArmor() {
+        for (EquipmentSlot slot : ARMOR_SLOTS) {
+            ItemStack worn = getEquippedStack(slot);
+            double best = armorScore(worn, slot);
+            int bestSlot = -1;
+            for (int i = 0; i < inventory.size(); i++) {
+                double s = armorScore(inventory.getStack(i), slot);
+                if (s > best) {
+                    best = s;
+                    bestSlot = i;
+                }
+            }
+            if (bestSlot >= 0) {
+                ItemStack chosen = inventory.getStack(bestSlot);
+                inventory.setStack(bestSlot, worn);
+                equipStack(slot, chosen);
+            }
+        }
+    }
+
+    /** Надеть броню из рук хозяина; старая отправляется в рюкзак. */
+    private boolean wearFromHand(PlayerEntity player, ItemStack stack) {
+        if (!(stack.getItem() instanceof ArmorItem armor)) return false;
+        EquipmentSlot slot = armor.getSlotType();
+        ItemStack old = getEquippedStack(slot);
+        equipStack(slot, stack.copyWithCount(1));
+        stack.decrementUnlessCreative(1, player);
+        if (!old.isEmpty()) {
+            ItemStack rest = insertStack(old);
+            if (!rest.isEmpty()) player.getInventory().offerOrDrop(rest);
+        }
+        playSound(SoundEvents.ITEM_ARMOR_EQUIP_GENERIC.value(), 1.0f, 1.0f);
+        return true;
+    }
+
+    /** Ножницы: снять всю броню и отдать хозяину. */
+    private boolean undress(PlayerEntity player) {
+        boolean any = false;
+        for (EquipmentSlot slot : ARMOR_SLOTS) {
+            ItemStack worn = getEquippedStack(slot);
+            if (!worn.isEmpty()) {
+                equipStack(slot, ItemStack.EMPTY);
+                player.getInventory().offerOrDrop(worn);
+                any = true;
+            }
+        }
+        if (any) playSound(SoundEvents.ITEM_ARMOR_UNEQUIP_WOLF, 1.0f, 1.0f);
+        return any;
+    }
+
+    @Override
+    public void damageArmor(DamageSource source, float amount) {
+        if (amount <= 0 || source.isIn(DamageTypeTags.BYPASSES_ARMOR)) return;
+        int damage = Math.max(1, (int) (amount / 4.0f));
+        for (EquipmentSlot slot : ARMOR_SLOTS) {
+            ItemStack stack = getEquippedStack(slot);
+            if (stack.getItem() instanceof ArmorItem && stack.isDamageable()) {
+                stack.damage(damage, this, slot);
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- лук
+
+    public boolean hasBow() {
+        if (getMainHandStack().getItem() instanceof BowItem) return true;
+        for (int i = 0; i < inventory.size(); i++) {
+            if (inventory.getStack(i).getItem() instanceof BowItem) return true;
+        }
+        return false;
+    }
+
+    private int findArrowSlot() {
+        for (int i = 0; i < inventory.size(); i++) {
+            if (inventory.getStack(i).getItem() instanceof ArrowItem) return i;
+        }
+        return -1;
+    }
+
+    public boolean canUseBow() {
+        return hasBow() && findArrowSlot() >= 0;
+    }
+
+    public void setUsingBow(boolean usingBow) {
+        this.usingBow = usingBow;
+        if (usingBow) {
+            equipBow();
+        } else if (getTarget() != null) {
+            equipBest(CompanionEntity::weaponScore); // враг близко — сразу меч
+        }
+    }
+
+    private void equipBow() {
+        equipBest(s -> s.getItem() instanceof BowItem ? 1 : 0);
+    }
+
+    /** Не стреляем, если хозяин стоит на линии огня. */
+    public boolean isOwnerInLineOfFire(LivingEntity target) {
+        LivingEntity owner = getOwner();
+        if (owner == null || owner.getWorld() != getWorld()) return false;
+        net.minecraft.util.math.Vec3d from = getEyePos();
+        net.minecraft.util.math.Vec3d to = target.getBoundingBox().getCenter();
+        return owner.getBoundingBox().expand(0.6).raycast(from, to).isPresent();
+    }
+
+    public void shootArrowAt(LivingEntity target, float pullProgress) {
+        ItemStack bow = getMainHandStack();
+        int arrowSlot = findArrowSlot();
+        if (!(bow.getItem() instanceof BowItem) || arrowSlot < 0) return;
+        ItemStack arrows = inventory.getStack(arrowSlot);
+        PersistentProjectileEntity arrow =
+                ProjectileUtil.createArrowProjectile(this, arrows.copyWithCount(1), pullProgress, bow);
+        double dx = target.getX() - getX();
+        double dy = target.getBodyY(0.3333) - arrow.getY();
+        double dz = target.getZ() - getZ();
+        double horizontal = Math.sqrt(dx * dx + dz * dz);
+        arrow.setVelocity(dx, dy + horizontal * 0.2, dz, 1.6f, 4.0f);
+        arrow.setDamage(arrow.getDamage() + 0.25 * getCompanionLevel()); // меткость растёт с дружбой
+        arrow.pickupType = PersistentProjectileEntity.PickupPermission.ALLOWED;
+        playSound(SoundEvents.ENTITY_ARROW_SHOOT, 1.0f, 1.0f / (getRandom().nextFloat() * 0.4f + 0.8f));
+        getWorld().spawnEntity(arrow);
+        arrows.decrement(1);
+        bow.damage(1, this, EquipmentSlot.MAINHAND);
     }
 
     private void pickUpNearbyItems() {
@@ -366,6 +524,32 @@ public class CompanionEntity extends TameableEntity {
 
         if (player.isSneaking() && stack.isEmpty()) {
             openInventory(player);
+            return ActionResult.SUCCESS;
+        }
+
+        if (stack.getItem() instanceof ArmorItem) {
+            wearFromHand(player, stack);
+            return ActionResult.SUCCESS;
+        }
+
+        if (stack.isOf(Items.SHEARS)) {
+            if (undress(player)) return ActionResult.SUCCESS;
+            return ActionResult.PASS;
+        }
+
+        if (stack.getItem() instanceof BowItem || stack.getItem() instanceof ArrowItem
+                || stack.getItem() instanceof SwordItem || stack.getItem() instanceof MiningToolItem) {
+            int before = stack.getCount();
+            ItemStack rest = insertStack(stack.copy());
+            int given = before - rest.getCount();
+            if (given > 0) {
+                Text name = stack.getName();
+                stack.decrementUnlessCreative(given, player);
+                playSound(SoundEvents.ENTITY_ITEM_PICKUP, 0.6f, 1.0f);
+                player.sendMessage(Text.translatable("message.druzhok.took", getDisplayName(), name), true);
+            } else {
+                player.sendMessage(Text.translatable("message.druzhok.backpack_full", getDisplayName()), true);
+            }
             return ActionResult.SUCCESS;
         }
 

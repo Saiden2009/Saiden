@@ -3,14 +3,12 @@
   "item.druzhok.friendship_charm": "Талисман дружбы",
   "item.druzhok.companion_spawn_egg": "Яйцо призыва Дружка",
   "container.druzhok.backpack": "Рюкзак: %s",
-
   "mode.druzhok.follow": "Следовать",
   "mode.druzhok.stay": "Стоять",
   "mode.druzhok.guard": "Охранять",
   "mode.druzhok.mine": "Копать руду",
   "mode.druzhok.wood": "Рубить деревья",
   "mode.druzhok.farm": "Собирать урожай",
-
   "skill.druzhok.companion": "Спутник",
   "skill.druzhok.companion.desc": "ходит за тобой, сидит по команде и защищает тебя",
   "skill.druzhok.collector": "Сборщик",
@@ -31,7 +29,6 @@
   "skill.druzhok.master.desc": "работает вдвое быстрее",
   "skill.druzhok.best_friend": "Лучший друг",
   "skill.druzhok.best_friend.desc": "спасает тебя при смертельной опасности: сопротивление и поглощение урона",
-
   "message.druzhok.summoned": "%s теперь твой друг!",
   "message.druzhok.not_yours": "%s — друг игрока %s",
   "message.druzhok.mode": "%s: %s",
@@ -42,10 +39,11 @@
   "message.druzhok.level_up": "★ %s достиг %s уровня дружбы!",
   "message.druzhok.skill_unlocked": "Новый навык: %s — %s",
   "message.druzhok.rescue": "%s прикрыл тебя в беде!",
-
   "command.druzhok.none": "Рядом нет твоих друзей",
   "command.druzhok.locked": "%s ещё не умеет этого (нужен %s уровень дружбы)",
   "command.druzhok.called": "Друзей позвано: %s",
   "command.druzhok.max_level": "максимум",
-  "command.druzhok.info": "уровень %s (дружба %s), режим: %s, здоровье %s/%s"
+  "command.druzhok.info": "уровень %s (дружба %s), режим: %s, здоровье %s/%s",
+  "message.druzhok.took": "%s взял: %s",
+  "message.druzhok.backpack_full": "У %s полный рюкзак"
 }

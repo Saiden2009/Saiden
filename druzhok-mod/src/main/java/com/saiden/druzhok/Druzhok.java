@@ -4,6 +4,8 @@ import com.saiden.druzhok.command.DruzhokCommand;
 import com.saiden.druzhok.entity.CompanionEntity;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.minecraft.entity.player.PlayerEntity;
 import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
 import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
 import net.minecraft.entity.EntityType;
@@ -55,6 +57,11 @@ public class Druzhok implements ModInitializer {
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 DruzhokCommand.register(dispatcher));
+
+        // Стрелы и удары Дружка никогда не ранят его хозяина
+        ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) ->
+                !(source.getAttacker() instanceof CompanionEntity companion
+                        && entity instanceof PlayerEntity player && companion.isOwner(player)));
 
         LOGGER.info("Дружок готов к приключениям!");
     }
