@@ -7,6 +7,8 @@ import java.util.Map;
 /** Какие файлы реплик Бори подходят к темам Дружка. Темы без записи говорят только своими строками. */
 public final class TopicLines {
     private static final Map<Topic, List<String>> MAP = new EnumMap<>(Topic.class);
+    /** Взгляд для собственных строк Дружка (как у Бори: «радость», «грусть»…). */
+    private static final Map<Topic, String> EMOTION = new EnumMap<>(Topic.class);
 
     static {
         MAP.put(Topic.GREET, List.of("first_meet"));
@@ -31,6 +33,26 @@ public final class TopicLines {
         MAP.put(Topic.CREEPER_WARN, List.of("foe_creeper", "foe_warn"));
         MAP.put(Topic.ORDER_FOLLOW, List.of("follow_me"));
         MAP.put(Topic.HURT_BY_OWNER, List.of("woke_hit"));
+    }
+
+    static {
+        String[][] e = {
+                {"GREET", "радость"}, {"HELLO", "радость"}, {"HUNGRY", "грусть"}, {"STARVING", "грусть"},
+                {"EAT", "радость"}, {"FED", "радость"}, {"GIFT_LOVE", "радость"}, {"GIFT_DISLIKE", "недовольный"},
+                {"GIFT_THANKS", "радость"}, {"HURT_BY_OWNER", "обида"}, {"LOW_HEALTH", "испуг"},
+                {"LEVEL_UP", "радость"}, {"FIGHT_START", "настороженный"}, {"KILL", "радость"},
+                {"ORE_FOUND", "удивление"}, {"NIGHT", "обычный"}, {"MORNING", "радость"}, {"RAIN", "недовольный"},
+                {"SLEEP", "прищур"}, {"HOME_SET", "радость"}, {"HOME_GO", "обычный"}, {"RESPAWN", "грусть"},
+                {"SHARE_FOOD", "радость"}, {"ARMOR_NEW", "радость"}, {"CREEPER_WARN", "испуг"},
+                {"OWNER_LOW_HEALTH", "испуг"}, {"ORDER_LOCKED", "грусть"}, {"ORDER_NO_HOME", "вопрос"},
+                {"CHAT_HELLO", "радость"}, {"CHAT_MOOD_GOOD", "радость"}, {"CHAT_MOOD_HUNGRY", "грусть"},
+                {"CHAT_MOOD_HURT", "грусть"}, {"CHAT_THANKS", "радость"}, {"CHAT_LIKE", "радость"},
+                {"CHAT_LIKE_SECRET", "прищур"}, {"CHAT_UNKNOWN", "вопрос"}};
+        for (String[] pair : e) EMOTION.put(Topic.valueOf(pair[0]), pair[1]);
+    }
+
+    public static String emotionFor(Topic topic) {
+        return EMOTION.getOrDefault(topic, Speech.DEFAULT_EMOTION);
     }
 
     private TopicLines() {

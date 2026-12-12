@@ -1,6 +1,6 @@
 package com.saiden.druzhok.client;
 
-import com.saiden.druzhok.Druzhok;
+import com.saiden.druzhok.client.face.FaceFeature;
 import com.saiden.druzhok.entity.CompanionEntity;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.render.entity.BipedEntityRenderer;
@@ -19,7 +19,6 @@ import org.joml.Matrix4f;
 import java.util.List;
 
 public class CompanionRenderer extends BipedEntityRenderer<CompanionEntity, CompanionModel> {
-    private static final Identifier TEXTURE = Druzhok.id("textures/entity/companion.png");
 
     public CompanionRenderer(EntityRendererFactory.Context ctx) {
         super(ctx, new CompanionModel(ctx.getPart(DruzhokClient.COMPANION_LAYER)), 0.5f);
@@ -27,6 +26,7 @@ public class CompanionRenderer extends BipedEntityRenderer<CompanionEntity, Comp
                 new BipedEntityModel<>(ctx.getPart(EntityModelLayers.PLAYER_INNER_ARMOR)),
                 new BipedEntityModel<>(ctx.getPart(EntityModelLayers.PLAYER_OUTER_ARMOR)),
                 ctx.getModelManager()));
+        this.addFeature(new FaceFeature(this));
     }
 
     @Override
@@ -73,6 +73,6 @@ public class CompanionRenderer extends BipedEntityRenderer<CompanionEntity, Comp
 
     @Override
     public Identifier getTexture(CompanionEntity entity) {
-        return TEXTURE;
+        return entity.getSkin().texture;
     }
 }

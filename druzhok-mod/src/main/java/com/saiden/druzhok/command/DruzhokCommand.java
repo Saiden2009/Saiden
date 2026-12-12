@@ -47,6 +47,7 @@ public final class DruzhokCommand {
                         .then(literal("clear").executes(DruzhokCommand::clearHome)))
                 .then(literal("skills").executes(DruzhokCommand::skills))
                 .then(literal("diary").executes(DruzhokCommand::diary))
+                .then(skinCommand())
                 .then(literal("say")
                         .then(argument("text", StringArgumentType.greedyString()).executes(DruzhokCommand::say)))
                 .then(literal("ai")
@@ -170,6 +171,19 @@ public final class DruzhokCommand {
             ctx.getSource().sendFeedback(() -> line, false);
         }
         return 1;
+    }
+
+    private static com.mojang.brigadier.builder.LiteralArgumentBuilder<ServerCommandSource> skinCommand() {
+        var node = literal("skin");
+        for (com.saiden.druzhok.entity.CompanionSkin skin : com.saiden.druzhok.entity.CompanionSkin.values()) {
+            node.then(literal(skin.key).executes(ctx -> {
+                List<CompanionEntity> list = requireCompanions(ctx);
+                for (CompanionEntity c : list) c.setSkin(skin);
+                ctx.getSource().sendFeedback(() -> Text.translatable("command.druzhok.skin", skin.displayName()), false);
+                return list.size();
+            }));
+        }
+        return node;
     }
 
     private static int diary(CommandContext<ServerCommandSource> ctx) throws CommandSyntaxException {

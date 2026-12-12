@@ -108,6 +108,8 @@ public class CompanionEntity extends TameableEntity {
             DataTracker.registerData(CompanionEntity.class, TrackedDataHandlerRegistry.INTEGER);
     private static final TrackedData<Integer> MODE =
             DataTracker.registerData(CompanionEntity.class, TrackedDataHandlerRegistry.INTEGER);
+    private static final TrackedData<Integer> SKIN =
+            DataTracker.registerData(CompanionEntity.class, TrackedDataHandlerRegistry.INTEGER);
 
     private final SimpleInventory inventory = new SimpleInventory(INVENTORY_SIZE);
     @Nullable
@@ -192,6 +194,7 @@ public class CompanionEntity extends TameableEntity {
         super.initDataTracker(builder);
         builder.add(FRIENDSHIP, 0);
         builder.add(MODE, CompanionMode.FOLLOW.ordinal());
+        builder.add(SKIN, CompanionSkin.BLACK.ordinal());
     }
 
     @Override
@@ -1032,6 +1035,7 @@ public class CompanionEntity extends TameableEntity {
         super.writeCustomDataToNbt(nbt);
         nbt.putInt("Friendship", getFriendship());
         nbt.putString("Mode", getMode().key);
+        nbt.putString("Skin", getSkin().key);
         nbt.put("Backpack", inventory.toNbtList(getRegistryManager()));
         if (guardPos != null) nbt.putLong("GuardPos", guardPos.asLong());
         nbt.putInt("Harvested", harvestedBlocks);
@@ -1052,6 +1056,7 @@ public class CompanionEntity extends TameableEntity {
         super.readCustomDataFromNbt(nbt);
         this.dataTracker.set(FRIENDSHIP, nbt.getInt("Friendship"));
         this.dataTracker.set(MODE, CompanionMode.byKey(nbt.getString("Mode")).ordinal());
+        if (nbt.contains("Skin")) this.dataTracker.set(SKIN, CompanionSkin.byKey(nbt.getString("Skin")).ordinal());
         inventory.readNbtList(nbt.getList("Backpack", NbtElement.COMPOUND_TYPE), getRegistryManager());
         guardPos = nbt.contains("GuardPos") ? BlockPos.fromLong(nbt.getLong("GuardPos")) : null;
         harvestedBlocks = nbt.getInt("Harvested");
@@ -1072,6 +1077,26 @@ public class CompanionEntity extends TameableEntity {
         applyLevelStats(false);
     }
 
+    // ---------------------------------------------------------------- внешность
+
+    public CompanionSkin getSkin() {
+        return CompanionSkin.byIndex(this.dataTracker.get(SKIN));
+    }
+
+    public void setSkin(CompanionSkin skin) {
+        this.dataTracker.set(SKIN, skin.ordinal());
+    }
+
+    @Override
+    protected net.minecraft.sound.SoundEvent getHurtSound(DamageSource source) {
+        return getSkin().livingFace ? SoundEvents.ENTITY_CAT_HURT : SoundEvents.ENTITY_PLAYER_HURT;
+    }
+
+    @Override
+    protected net.minecraft.sound.SoundEvent getDeathSound() {
+        return getSkin().livingFace ? SoundEvents.ENTITY_CAT_DEATH : SoundEvents.ENTITY_PLAYER_DEATH;
+    }
+
     // ---------------------------------------------------------------- речь
 
     /** Сказать реплику на тему (всегда), сбрасывает паузу между «фоновыми» репликами. */
@@ -1090,7 +1115,7 @@ public class CompanionEntity extends TameableEntity {
             borya = BoryaLines.pickAny(groups, random, lineConditions(extra), vars, hunger);
         }
         ambientCooldown = Math.max(ambientCooldown, 200);
-        Speech.say(this, topic.line(random, args), borya, toOwnerChat);
+        Speech.say(this, topic.line(random, args), borya, toOwnerChat, TopicLines.emotionFor(topic));
     }
 
     public void sayText(Text text, boolean toOwnerChat) {

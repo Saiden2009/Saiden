@@ -33,20 +33,27 @@ public final class Speech {
      */
     public static void say(CompanionEntity companion, @Nullable Text fallback, @Nullable BoryaLines.Picked borya,
                            boolean toOwnerChat) {
+        say(companion, fallback, borya, toOwnerChat, DEFAULT_EMOTION);
+    }
+
+    public static void say(CompanionEntity companion, @Nullable Text fallback, @Nullable BoryaLines.Picked borya,
+                           boolean toOwnerChat, String fallbackEmotion) {
         if (!(companion.getWorld() instanceof ServerWorld)) return;
         if (fallback == null && borya == null) return;
-        String emotion = borya != null ? borya.emotion() : DEFAULT_EMOTION;
+        String emotion = borya != null ? borya.emotion() : fallbackEmotion;
         String voice = borya != null ? borya.voice() : DEFAULT_VOICE;
         boolean toYou = borya != null && borya.toYou();
+        java.util.List<String> manners = borya != null ? java.util.List.copyOf(borya.manners()) : java.util.List.of();
         Text boryaText = borya != null ? Text.literal(borya.text()) : null;
 
         for (ServerPlayerEntity player : PlayerLookup.tracking(companion)) {
             Text text = pickFor(player, fallback, boryaText);
             if (text == null || !ServerPlayNetworking.canSend(player, SpeechPayload.ID)) continue;
             ServerPlayNetworking.send(player, new SpeechPayload(companion.getId(), text, duration(text),
-                    emotion, voice, toYou));
+                    emotion, voice, toYou, manners));
 
         }
+        Voice.play(companion, voice, manners);
         if (toOwnerChat && companion.getOwner() instanceof ServerPlayerEntity owner) {
             Text text = pickFor(owner, fallback, boryaText);
             if (text != null) {

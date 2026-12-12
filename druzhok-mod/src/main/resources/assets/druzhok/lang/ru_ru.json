@@ -202,5 +202,16 @@
   "diary.druzhok.died": "Я погиб... Было страшно.",
   "diary.druzhok.respawned": "Я вернулся к другу.",
   "diary.druzhok.home": "У нас появился свой дом.",
-  "diary.druzhok.together": "Мы вместе уже %s дней!"
+  "diary.druzhok.together": "Мы вместе уже %s дней!",
+  "skin.druzhok.black": "чёрный кот (как Боря)",
+  "skin.druzhok.ginger": "рыжий кот",
+  "skin.druzhok.white": "белый кот",
+  "skin.druzhok.gray": "серый кот",
+  "skin.druzhok.brown": "бурый кот",
+  "skin.druzhok.blue": "синий кот",
+  "skin.druzhok.classic": "классический Дружок",
+  "command.druzhok.skin": "Теперь Дружок — %s.",
+  "subtitles.druzhok.voice.calm": "Дружок мяукает",
+  "subtitles.druzhok.voice.mad": "Дружок ворчит",
+  "subtitles.druzhok.voice.purr": "Дружок мурчит"
 }

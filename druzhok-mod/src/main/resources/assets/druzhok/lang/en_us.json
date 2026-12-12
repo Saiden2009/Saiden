@@ -202,5 +202,16 @@
   "diary.druzhok.died": "I died... It was scary.",
   "diary.druzhok.respawned": "I came back to my friend.",
   "diary.druzhok.home": "We have a home of our own now.",
-  "diary.druzhok.together": "We've been together for %s days!"
+  "diary.druzhok.together": "We've been together for %s days!",
+  "skin.druzhok.black": "black cat (like Borya)",
+  "skin.druzhok.ginger": "ginger cat",
+  "skin.druzhok.white": "white cat",
+  "skin.druzhok.gray": "gray cat",
+  "skin.druzhok.brown": "brown cat",
+  "skin.druzhok.blue": "blue cat",
+  "skin.druzhok.classic": "classic Druzhok",
+  "command.druzhok.skin": "Druzhok is now a %s.",
+  "subtitles.druzhok.voice.calm": "Druzhok meows",
+  "subtitles.druzhok.voice.mad": "Druzhok grumbles",
+  "subtitles.druzhok.voice.purr": "Druzhok purrs"
 }

@@ -2,16 +2,17 @@ package com.saiden.druzhok.client;
 
 import com.saiden.druzhok.entity.CompanionEntity;
 import net.minecraft.client.model.ModelPart;
-import net.minecraft.client.render.entity.model.BipedEntityModel;
+import net.minecraft.client.render.entity.model.PlayerEntityModel;
 import net.minecraft.item.BowItem;
 import net.minecraft.item.CrossbowItem;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.ShieldItem;
 import net.minecraft.util.Hand;
 
-public class CompanionModel extends BipedEntityModel<CompanionEntity> {
+/** Модель игрока с тонкими руками — как у Бори; слои шерсти (уши, хвост) лежат на внешнем слое скина. */
+public class CompanionModel extends PlayerEntityModel<CompanionEntity> {
     public CompanionModel(ModelPart root) {
-        super(root);
+        super(root, true);
     }
 
     @Override

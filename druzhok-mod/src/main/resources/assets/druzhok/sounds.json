@@ -1,0 +1,14 @@
+{
+  "voice.calm": {
+    "subtitle": "subtitles.druzhok.voice.calm",
+    "sounds": ["druzhok:calm1", "druzhok:calm2", "druzhok:calm3", "druzhok:calm4", "druzhok:calm5", "druzhok:calm6"]
+  },
+  "voice.mad": {
+    "subtitle": "subtitles.druzhok.voice.mad",
+    "sounds": ["druzhok:mad1", "druzhok:mad2", "druzhok:mad3", "druzhok:mad4", "druzhok:mad5"]
+  },
+  "voice.purr": {
+    "subtitle": "subtitles.druzhok.voice.purr",
+    "sounds": ["druzhok:purr1", "druzhok:purr2"]
+  }
+}

@@ -64,6 +64,7 @@ public class Druzhok implements ModInitializer {
                 DruzhokCommand.register(dispatcher));
 
         PayloadTypeRegistry.playS2C().register(SpeechPayload.ID, SpeechPayload.CODEC);
+        com.saiden.druzhok.speech.Voice.init();
         ChatHandler.register();
         ServerTickEvents.END_SERVER_TICK.register(RespawnState::tick);
         AiConfig.get(); // создаёт config/druzhok-ai.json при первом запуске
