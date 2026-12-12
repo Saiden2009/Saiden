@@ -4,6 +4,10 @@ import com.saiden.druzhok.entity.CompanionEntity;
 import net.minecraft.client.model.ModelPart;
 import net.minecraft.client.render.entity.model.BipedEntityModel;
 import net.minecraft.item.BowItem;
+import net.minecraft.item.CrossbowItem;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.ShieldItem;
+import net.minecraft.util.Hand;
 
 public class CompanionModel extends BipedEntityModel<CompanionEntity> {
     public CompanionModel(ModelPart root) {
@@ -14,10 +18,27 @@ public class CompanionModel extends BipedEntityModel<CompanionEntity> {
     public void setAngles(CompanionEntity entity, float limbAngle, float limbDistance, float animationProgress,
                           float headYaw, float headPitch) {
         this.riding = entity.isInSittingPose() || entity.hasVehicle();
-        boolean drawingBow = entity.isUsingItem() && entity.getMainHandStack().getItem() instanceof BowItem;
-        this.rightArmPose = drawingBow ? ArmPose.BOW_AND_ARROW
-                : entity.getMainHandStack().isEmpty() ? ArmPose.EMPTY : ArmPose.ITEM;
-        this.leftArmPose = entity.getOffHandStack().isEmpty() ? ArmPose.EMPTY : ArmPose.ITEM;
+        ItemStack main = entity.getMainHandStack();
+        ItemStack off = entity.getOffHandStack();
+        boolean using = entity.isUsingItem();
+        boolean usingMain = using && entity.getActiveHand() == Hand.MAIN_HAND;
+        boolean usingOff = using && entity.getActiveHand() == Hand.OFF_HAND;
+
+        if (usingMain && main.getItem() instanceof BowItem) {
+            this.rightArmPose = ArmPose.BOW_AND_ARROW;
+        } else if (usingMain && main.getItem() instanceof CrossbowItem) {
+            this.rightArmPose = ArmPose.CROSSBOW_CHARGE;
+        } else if (main.getItem() instanceof CrossbowItem && CrossbowItem.isCharged(main)) {
+            this.rightArmPose = ArmPose.CROSSBOW_HOLD;
+        } else {
+            this.rightArmPose = main.isEmpty() ? ArmPose.EMPTY : ArmPose.ITEM;
+        }
+
+        if (usingOff && off.getItem() instanceof ShieldItem) {
+            this.leftArmPose = ArmPose.BLOCK;
+        } else {
+            this.leftArmPose = off.isEmpty() ? ArmPose.EMPTY : ArmPose.ITEM;
+        }
         super.setAngles(entity, limbAngle, limbDistance, animationProgress, headYaw, headPitch);
     }
 }
