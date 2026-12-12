@@ -113,6 +113,9 @@ public class CompanionEntity extends TameableEntity {
     /** Сытость для экрана навыков на клиенте (на сервере источник правды — поле hunger). */
     private static final TrackedData<Integer> HUNGER_SYNC =
             DataTracker.registerData(CompanionEntity.class, TrackedDataHandlerRegistry.INTEGER);
+    /** Ветки умений для экрана на клиенте. */
+    private static final TrackedData<NbtCompound> BRANCHES =
+            DataTracker.registerData(CompanionEntity.class, TrackedDataHandlerRegistry.NBT_COMPOUND);
 
     private final SimpleInventory inventory = new SimpleInventory(INVENTORY_SIZE);
     @Nullable
@@ -164,6 +167,12 @@ public class CompanionEntity extends TameableEntity {
     @Nullable
     private RegistryKey<World> homeDim;
     private final Diary diary = new Diary();
+    private final Branches branches = new Branches();
+    @Nullable
+    private NbtCompound clientBranchesNbt;
+    private final Branches clientBranches = new Branches();
+    private boolean elytraFlight;
+    private int torchCooldown;
 
     /** Еда, которую Дружок может обожать или недолюбливать. */
     private static final Item[] LOVED_POOL = {Items.COOKIE, Items.PUMPKIN_PIE, Items.SWEET_BERRIES, Items.HONEY_BOTTLE,
@@ -201,6 +210,7 @@ public class CompanionEntity extends TameableEntity {
         builder.add(MODE, CompanionMode.FOLLOW.ordinal());
         builder.add(SKIN, CompanionSkin.BLACK.ordinal());
         builder.add(HUNGER_SYNC, 20);
+        builder.add(BRANCHES, new NbtCompound());
     }
 
     @Override
@@ -208,7 +218,18 @@ public class CompanionEntity extends TameableEntity {
         this.goalSelector.add(1, new SwimGoal(this));
         this.goalSelector.add(2, new SitGoal(this));
         this.goalSelector.add(3, new CompanionRangedGoal(this));
-        this.goalSelector.add(4, new MeleeAttackGoal(this, 1.2, true));
+        this.goalSelector.add(2, new com.saiden.druzhok.entity.goal.DragonGoal(this));
+        this.goalSelector.add(4, new MeleeAttackGoal(this, 1.2, true) {
+            @Override
+            public boolean canStart() {
+                return !(getTarget() instanceof CreeperEntity) && super.canStart();
+            }
+
+            @Override
+            public boolean shouldContinue() {
+                return !(getTarget() instanceof CreeperEntity) && super.shouldContinue();
+            }
+        });
         this.goalSelector.add(5, new FollowOwnerGoal(this, 1.0, 8.0f, 2.5f) {
             @Override
             public boolean canStart() {
@@ -300,7 +321,7 @@ public class CompanionEntity extends TameableEntity {
     private void applyLevelStats(boolean refill) {
         int level = getCompanionLevel();
         setBase(EntityAttributes.GENERIC_MAX_HEALTH, 20.0 + 3.0 * (level - 1));
-        setBase(EntityAttributes.GENERIC_ATTACK_DAMAGE, 3.0 + 0.5 * (level - 1));
+        setBase(EntityAttributes.GENERIC_ATTACK_DAMAGE, 3.0 + 0.5 * (level - 1) + (hasPerk(Perk.SHARP) ? 2.0 : 0.0));
         setBase(EntityAttributes.GENERIC_ARMOR, level / 2.0);
         setBase(EntityAttributes.GENERIC_MOVEMENT_SPEED, hasSkill(Skill.SWIFT) ? 0.36 : 0.3);
         if (refill) {
@@ -470,6 +491,7 @@ public class CompanionEntity extends TameableEntity {
     private void equipBestArmor() {
         for (EquipmentSlot slot : ARMOR_SLOTS) {
             ItemStack worn = getEquippedStack(slot);
+            if (slot == EquipmentSlot.CHEST && elytraFlight && worn.isOf(Items.ELYTRA)) continue;
             double best = armorScore(worn, slot);
             int bestSlot = -1;
             for (int i = 0; i < inventory.size(); i++) {
@@ -651,7 +673,7 @@ public class CompanionEntity extends TameableEntity {
         }
     }
 
-    private void equipRanged() {
+    public void equipRanged() {
         equipBest(CompanionEntity::rangedScore);
     }
 
@@ -666,10 +688,16 @@ public class CompanionEntity extends TameableEntity {
 
     private void launchArrow(LivingEntity target, ItemStack arrowStack, ItemStack weapon, float power,
                              float speed, double bonusDamage) {
+        launchArrow(new Vec3d(target.getX(), target.getBodyY(0.3333), target.getZ()), arrowStack, weapon, power,
+                speed, bonusDamage);
+    }
+
+    private void launchArrow(Vec3d aim, ItemStack arrowStack, ItemStack weapon, float power,
+                             float speed, double bonusDamage) {
         PersistentProjectileEntity arrow = ProjectileUtil.createArrowProjectile(this, arrowStack, power, weapon);
-        double dx = target.getX() - getX();
-        double dy = target.getBodyY(0.3333) - arrow.getY();
-        double dz = target.getZ() - getZ();
+        double dx = aim.x - getX();
+        double dy = aim.y - arrow.getY();
+        double dz = aim.z - getZ();
         double horizontal = Math.sqrt(dx * dx + dz * dz);
         arrow.setVelocity(dx, dy + horizontal * (0.32 / speed), dz, speed, 3.0f);
         arrow.setDamage(arrow.getDamage() + bonusDamage);
@@ -687,6 +715,34 @@ public class CompanionEntity extends TameableEntity {
         playSound(SoundEvents.ENTITY_ARROW_SHOOT, 1.0f, 1.0f / (getRandom().nextFloat() * 0.4f + 0.8f));
         arrows.decrement(1);
         bow.damage(1, this, EquipmentSlot.MAINHAND);
+    }
+
+    /** Выстрел в точку (кристаллы Края — не живые существа). */
+    public void shootArrowAtPos(Vec3d aim, float pullProgress) {
+        ItemStack bow = getMainHandStack();
+        int arrowSlot = findArrowSlot();
+        if (!(bow.getItem() instanceof BowItem) || arrowSlot < 0) return;
+        ItemStack arrows = inventory.getStack(arrowSlot);
+        launchArrow(aim, arrows.copyWithCount(1), bow, pullProgress, 1.6f, 0.25 * getCompanionLevel());
+        playSound(SoundEvents.ENTITY_ARROW_SHOOT, 1.0f, 1.0f / (getRandom().nextFloat() * 0.4f + 0.8f));
+        arrows.decrement(1);
+        bow.damage(1, this, EquipmentSlot.MAINHAND);
+    }
+
+    public void shootCrossbowAtPos(Vec3d aim) {
+        ItemStack crossbow = getMainHandStack();
+        if (!(crossbow.getItem() instanceof CrossbowItem)) return;
+        ChargedProjectilesComponent charged = crossbow.getOrDefault(DataComponentTypes.CHARGED_PROJECTILES,
+                ChargedProjectilesComponent.DEFAULT);
+        if (charged.isEmpty()) return;
+        for (ItemStack projectile : charged.getProjectiles()) {
+            if (projectile.getItem() instanceof ArrowItem) {
+                launchArrow(aim, projectile, crossbow, 1.0f, 3.15f, 1.0 + 0.4 * getCompanionLevel());
+            }
+        }
+        crossbow.set(DataComponentTypes.CHARGED_PROJECTILES, ChargedProjectilesComponent.DEFAULT);
+        playSound(SoundEvents.ITEM_CROSSBOW_SHOOT, 1.0f, 1.0f / (getRandom().nextFloat() * 0.4f + 0.8f));
+        crossbow.damage(1, this, EquipmentSlot.MAINHAND);
     }
 
     /** Зарядить арбалет стрелой из рюкзака. */
@@ -908,7 +964,8 @@ public class CompanionEntity extends TameableEntity {
 
     private boolean shouldHunt(LivingEntity target) {
         if (!hasSkill(Skill.COLLECTOR) || !isTamed()) return false;
-        if (target instanceof CreeperEntity) return false;
+        if (target instanceof CreeperEntity && !(hasPerk(Perk.SAPPER) && canUseRanged())) return false;
+        if (target instanceof net.minecraft.entity.mob.EndermanEntity enderman && !enderman.isAngry()) return false;
         if (getHealth() < getMaxHealth() * 0.3f) return false;
         CompanionMode mode = getMode();
         return switch (mode) {
@@ -921,7 +978,8 @@ public class CompanionEntity extends TameableEntity {
 
     @Override
     public boolean canAttackWithOwner(LivingEntity target, LivingEntity owner) {
-        if (target instanceof CreeperEntity || target instanceof GhastEntity) return false;
+        if (target instanceof CreeperEntity && !(hasPerk(Perk.SAPPER) && canUseRanged())) return false;
+        if (target instanceof GhastEntity) return false;
         if (target instanceof TameableEntity tameable) {
             return !tameable.isTamed() || tameable.getOwner() != owner;
         }
@@ -945,6 +1003,12 @@ public class CompanionEntity extends TameableEntity {
         if (attacker instanceof CompanionEntity other && other.getOwner() == getOwner() && getOwner() != null) {
             return false;
         }
+        if (!getWorld().isClient && hasPerk(Perk.DODGE) && source.isIn(DamageTypeTags.IS_PROJECTILE)
+                && random.nextFloat() < 0.4f) {
+            playSound(SoundEvents.ENTITY_PLAYER_ATTACK_NODAMAGE, 1.0f, 1.4f);
+            return false; // увернулся
+        }
+        if (hasPerk(Perk.SAPPER) && source.isIn(DamageTypeTags.IS_EXPLOSION)) amount *= 0.5f;
         boolean hurt = super.damage(source, amount);
         if (hurt && attacker != null && !getWorld().isClient && hasShield()) {
             shieldTicks = 30; // получил удар — прикрывается щитом
@@ -954,6 +1018,9 @@ public class CompanionEntity extends TameableEntity {
 
     @Override
     public boolean onKilledOther(ServerWorld world, LivingEntity other) {
+        if (other instanceof net.minecraft.entity.mob.Monster) {
+            addBranchXp(Branch.FIGHT, Math.max(1, Math.round(other.getMaxHealth() / 6.0f)));
+        }
         if (other instanceof HostileEntity) {
             addFriendship(3);
             diary.onKill(world);
@@ -995,10 +1062,14 @@ public class CompanionEntity extends TameableEntity {
         if (rescueCooldown > 0) rescueCooldown--;
 
         tickShield();
+        tickElytra();
+        tickFightPerks();
 
         if (age % 10 == 0 && hasSkill(Skill.COLLECTOR) && !isSitting()) {
             pickUpNearbyItems();
         }
+        if (torchCooldown > 0) torchCooldown--;
+        if (age % 20 == 0 && hasPerk(Perk.TORCH) && getMode() == CompanionMode.MINE) placeTorch();
         if (age % 20 == 0) {
             updateEquipment();
             tickSkills();
@@ -1071,6 +1142,7 @@ public class CompanionEntity extends TameableEntity {
             nbt.putString("HomeDim", homeDim.getValue().toString());
         }
         nbt.put("Diary", diary.toNbt());
+        nbt.put("Branches", branches.toNbt());
     }
 
     @Override
@@ -1096,6 +1168,8 @@ public class CompanionEntity extends TameableEntity {
             homeDim = null;
         }
         diary.fromNbt(nbt.getCompound("Diary"));
+        branches.fromNbt(nbt.getCompound("Branches"));
+        syncBranches();
         applyLevelStats(false);
     }
 
@@ -1120,6 +1194,245 @@ public class CompanionEntity extends TameableEntity {
         Text text = Text.translatable("repair.druzhok." + key + "." + (1 + random.nextInt(3)));
         ambientCooldown = Math.max(ambientCooldown, 200);
         Speech.say(this, text, null, true, emotion);
+    }
+
+    /** Своя реплика: <prefix>.1..3 из языкового файла. */
+    public void sayKey(String prefix, String emotion) {
+        Text text = Text.translatable(prefix + "." + (1 + random.nextInt(3)));
+        ambientCooldown = Math.max(ambientCooldown, 200);
+        Speech.say(this, text, null, true, emotion);
+    }
+
+    // ---------------------------------------------------------------- ветки умений
+
+    /** На сервере — настоящее состояние, на клиенте — копия из синхронизации. */
+    public Branches getBranches() {
+        if (!getWorld().isClient) return branches;
+        NbtCompound nbt = this.dataTracker.get(BRANCHES);
+        if (nbt != clientBranchesNbt) {
+            clientBranchesNbt = nbt;
+            clientBranches.fromNbt(nbt);
+        }
+        return clientBranches;
+    }
+
+    public boolean hasPerk(Perk perk) {
+        return getBranches().has(perk);
+    }
+
+    private void syncBranches() {
+        this.dataTracker.set(BRANCHES, branches.toNbt());
+    }
+
+    public void addBranchXp(Branch branch, int amount) {
+        if (getWorld().isClient || !isTamed()) return;
+        int up = branches.addXp(branch, amount);
+        syncBranches();
+        if (up > 0) {
+            playSound(SoundEvents.ENTITY_PLAYER_LEVELUP, 0.6f, 1.3f);
+            getWorld().sendEntityStatus(this, (byte) 7);
+            notifyOwner(Text.translatable("message.druzhok.branch_up", getDisplayName(),
+                    branch.displayName().copy().formatted(Formatting.AQUA), up).formatted(Formatting.GOLD));
+        }
+    }
+
+    public void takePerk(Perk perk, PlayerEntity player) {
+        Branches.Refusal why = branches.canTake(perk);
+        if (why != Branches.Refusal.OK) {
+            String key = why == Branches.Refusal.TAKEN ? "already" : why.name().toLowerCase(java.util.Locale.ROOT);
+            player.sendMessage(Text.translatable("message.druzhok.perk_" + key,
+                    perk.displayName(), perk.level, perk.requires == null ? "" : perk.requires.displayName())
+                    .formatted(Formatting.RED), true);
+            return;
+        }
+        branches.take(perk);
+        syncBranches();
+        applyLevelStats(false);
+        playSound(SoundEvents.ENTITY_PLAYER_LEVELUP, 0.8f, 1.6f);
+        getWorld().sendEntityStatus(this, (byte) 7);
+        player.sendMessage(Text.translatable("message.druzhok.perk_taken", getDisplayName(),
+                perk.displayName().copy().formatted(Formatting.AQUA)).formatted(Formatting.GREEN), false);
+        diary.add(getWorld(), "skill", "perk:" + perk.key);
+    }
+
+    public void resetBranch(Branch branch, PlayerEntity player) {
+        branches.reset(branch);
+        syncBranches();
+        applyLevelStats(false);
+        player.sendMessage(Text.translatable("message.druzhok.branch_reset", branch.displayName()), true);
+    }
+
+    /** Размах и удар в прыжке. */
+    @Override
+    public boolean tryAttack(Entity target) {
+        boolean jumpHit = hasPerk(Perk.JUMP) && !isOnGround() && fallDistance > 0.0f && !isTouchingWater()
+                && !hasVehicle();
+        var attack = getAttributeInstance(EntityAttributes.GENERIC_ATTACK_DAMAGE);
+        Identifier critId = Identifier.of("druzhok", "jump_crit");
+        if (jumpHit && attack != null) {
+            attack.addTemporaryModifier(new net.minecraft.entity.attribute.EntityAttributeModifier(critId, 0.5,
+                    net.minecraft.entity.attribute.EntityAttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+        }
+        boolean hit;
+        try {
+            hit = super.tryAttack(target);
+        } finally {
+            if (attack != null) attack.removeModifier(critId);
+        }
+        if (!hit || !(getWorld() instanceof ServerWorld world)) return hit;
+        if (jumpHit) {
+            world.spawnParticles(net.minecraft.particle.ParticleTypes.CRIT, target.getX(), target.getBodyY(0.5),
+                    target.getZ(), 10, 0.3, 0.3, 0.3, 0.2);
+            playSound(SoundEvents.ENTITY_PLAYER_ATTACK_CRIT, 1.0f, 1.0f);
+        }
+        if (hasPerk(Perk.SWEEP)) {
+            float splash = (float) getAttributeValue(EntityAttributes.GENERIC_ATTACK_DAMAGE) * 0.5f;
+            LivingEntity owner = getOwner();
+            List<LivingEntity> near = world.getEntitiesByClass(LivingEntity.class,
+                    target.getBoundingBox().expand(2.0, 0.5, 2.0),
+                    e -> e != target && e != this && e != owner && e.isAlive()
+                            && e instanceof net.minecraft.entity.mob.Monster
+                            && !(e instanceof CreeperEntity));
+            if (!near.isEmpty()) {
+                for (LivingEntity e : near) {
+                    e.takeKnockback(0.4, MathHelper.sin(getYaw() * 0.017453292f),
+                            -MathHelper.cos(getYaw() * 0.017453292f));
+                    e.damage(getDamageSources().mobAttack(this), splash);
+                }
+                world.spawnParticles(net.minecraft.particle.ParticleTypes.SWEEP_ATTACK, target.getX(),
+                        target.getBodyY(0.5), target.getZ(), 1, 0, 0, 0, 0);
+                playSound(SoundEvents.ENTITY_PLAYER_ATTACK_SWEEP, 1.0f, 1.0f);
+            }
+        }
+        return hit;
+    }
+
+    /** Подпрыгнуть перед ударом и отбежать от крипера. */
+    private void tickFightPerks() {
+        LivingEntity target = getTarget();
+        if (target == null || !target.isAlive() || isSitting() || elytraFlight) return;
+        double distSq = squaredDistanceTo(target);
+        if (hasPerk(Perk.JUMP) && isOnGround() && !usingRanged && distSq < 3.5 * 3.5 && random.nextInt(12) == 0
+                && !(target instanceof CreeperEntity)) {
+            getJumpControl().setActive();
+        }
+        if (target instanceof CreeperEntity creeper) {
+            if (!canUseRanged()) {
+                setTarget(null);
+            } else if (distSq < 5 * 5) {
+                Vec3d away = net.minecraft.entity.ai.NoPenaltyTargeting.findFrom(this, 10, 4, creeper.getPos());
+                if (away != null) getNavigation().startMovingTo(away.x, away.y, away.z, 1.3);
+            }
+        }
+    }
+
+    /** Факел под ноги, когда в шахте темно. */
+    private void placeTorch() {
+        if (torchCooldown > 0 || !(getWorld() instanceof ServerWorld world)) return;
+        BlockPos pos = getBlockPos();
+        if (world.isSkyVisible(pos) || world.getLightLevel(net.minecraft.world.LightType.BLOCK, pos) >= 7) return;
+        if (!world.getBlockState(pos).isAir()) return;
+        BlockState torch = Blocks.TORCH.getDefaultState();
+        if (!torch.canPlaceAt(world, pos)) return;
+        for (int i = 0; i < inventory.size(); i++) {
+            if (inventory.getStack(i).isOf(Items.TORCH)) {
+                world.setBlockState(pos, torch);
+                world.playSound(null, pos, SoundEvents.BLOCK_WOOD_PLACE, net.minecraft.sound.SoundCategory.BLOCKS,
+                        0.7f, 1.0f);
+                inventory.removeStack(i, 1);
+                torchCooldown = 100;
+                return;
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- элитры
+
+    public boolean isElytraFlying() {
+        return elytraFlight;
+    }
+
+    /** Хозяин летит на элитрах — летим следом, если в рюкзаке есть свои элитры. */
+    private void tickElytra() {
+        LivingEntity owner = getOwner();
+        boolean ownerFlying = owner instanceof PlayerEntity p && p.isFallFlying() && p.getWorld() == getWorld()
+                && !isSitting() && !isLeashed() && !hasVehicle() && getMode() == CompanionMode.FOLLOW;
+        if (!elytraFlight) {
+            if (ownerFlying && squaredDistanceTo(owner) < 64 * 64 && equipElytra()) {
+                elytraFlight = true;
+                setTarget(null);
+                getNavigation().stop();
+                setVelocity(getVelocity().add(0, 0.9, 0));
+                playSound(SoundEvents.ITEM_ARMOR_EQUIP_ELYTRA.value(), 1.0f, 1.0f);
+                if (random.nextInt(2) == 0) sayKey("elytra.druzhok.takeoff", "радость");
+            }
+            return;
+        }
+        ItemStack chest = getEquippedStack(EquipmentSlot.CHEST);
+        boolean wings = chest.isOf(Items.ELYTRA) && net.minecraft.item.ElytraItem.isUsable(chest);
+        if (owner == null || owner.getWorld() != getWorld() || !wings
+                || (!ownerFlying && (isOnGround() || isTouchingWater()))) {
+            stopElytra();
+            return;
+        }
+        if (!isOnGround()) setFlag(7, true);
+        Vec3d goal = ownerFlying
+                ? owner.getPos().subtract(owner.getRotationVector().multiply(3.0)).add(0, 0.5, 0)
+                : owner.getPos().add(0, 0.3, 0);
+        Vec3d diff = goal.subtract(getPos());
+        double dist = diff.length();
+        if (dist > 48) {
+            requestTeleport(goal.x, goal.y, goal.z);
+            return;
+        }
+        double speed = MathHelper.clamp(owner.getVelocity().length() * 1.15, 0.5, 3.2);
+        Vec3d desired = dist < 0.01 ? Vec3d.ZERO : diff.normalize().multiply(Math.min(dist * 0.3, speed));
+        Vec3d v = getVelocity().lerp(desired, 0.3);
+        setVelocity(v);
+        if (v.horizontalLengthSquared() > 1.0E-4) {
+            float yaw = (float) (MathHelper.atan2(v.z, v.x) * 57.2957763671875) - 90.0f;
+            setYaw(yaw);
+            setBodyYaw(yaw);
+            setHeadYaw(yaw);
+        }
+        setPitch((float) -(MathHelper.atan2(v.y, v.horizontalLength()) * 57.2957763671875));
+        fallDistance = 0;
+        getNavigation().stop();
+    }
+
+    private boolean equipElytra() {
+        ItemStack worn = getEquippedStack(EquipmentSlot.CHEST);
+        if (worn.isOf(Items.ELYTRA) && net.minecraft.item.ElytraItem.isUsable(worn)) return true;
+        for (int i = 0; i < inventory.size(); i++) {
+            ItemStack s = inventory.getStack(i);
+            if (s.isOf(Items.ELYTRA) && net.minecraft.item.ElytraItem.isUsable(s)) {
+                inventory.setStack(i, worn);
+                equipStack(EquipmentSlot.CHEST, s);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void stopElytra() {
+        elytraFlight = false;
+        setFlag(7, false);
+        fallDistance = 0;
+        ItemStack chest = getEquippedStack(EquipmentSlot.CHEST);
+        if (chest.isOf(Items.ELYTRA)) {
+            ItemStack rest = insertStack(chest);
+            equipStack(EquipmentSlot.CHEST, rest);
+            if (rest.isEmpty()) equipBestArmor();
+        }
+    }
+
+    @Override
+    public void travel(Vec3d movementInput) {
+        if (elytraFlight && !getWorld().isClient) {
+            move(net.minecraft.entity.MovementType.SELF, getVelocity());
+            return;
+        }
+        super.travel(movementInput);
     }
 
     // ---------------------------------------------------------------- внешность

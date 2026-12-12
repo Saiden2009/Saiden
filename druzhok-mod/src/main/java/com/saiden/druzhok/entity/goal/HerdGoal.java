@@ -91,6 +91,14 @@ public class HerdGoal extends Goal {
             if (slot >= 0) {
                 sheep.sheared(SoundCategory.NEUTRAL);
                 bag.getStack(slot).damage(1, world, null, item -> {});
+                if (companion.hasPerk(com.saiden.druzhok.entity.Perk.SHEPHERD)) {
+                    net.minecraft.item.Item wool = net.minecraft.registry.Registries.ITEM.get(
+                            net.minecraft.util.Identifier.ofVanilla(sheep.getColor().getName() + "_wool"));
+                    ItemStack extra = new ItemStack(wool, 1 + companion.getRandom().nextInt(2));
+                    ItemStack rest = companion.insertStack(extra);
+                    if (!rest.isEmpty()) companion.dropStack(rest);
+                }
+                companion.addBranchXp(com.saiden.druzhok.entity.Branch.NATURE, 1);
                 companion.onWorkTick();
             }
         } else if (job == Job.FEED && animal.canEat() && animal.getBreedingAge() == 0) {
@@ -99,6 +107,7 @@ public class HerdGoal extends Goal {
                 bag.getStack(slot).decrement(1);
                 PlayerEntity owner = companion.getOwner() instanceof PlayerEntity p ? p : null;
                 animal.lovePlayer(owner);
+                companion.addBranchXp(com.saiden.druzhok.entity.Branch.NATURE, 1);
                 companion.onWorkTick();
             }
         }

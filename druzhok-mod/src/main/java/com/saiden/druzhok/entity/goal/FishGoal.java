@@ -108,6 +108,7 @@ public class FishGoal extends Goal {
             world.playSound(null, companion.getBlockPos(), SoundEvents.ENTITY_FISHING_BOBBER_THROW,
                     SoundCategory.NEUTRAL, 0.5f, 0.4f / (companion.getRandom().nextFloat() * 0.4f + 0.8f));
             biteIn = 200 + companion.getRandom().nextInt(400);
+            if (companion.hasPerk(com.saiden.druzhok.entity.Perk.ANGLER)) biteIn /= 2;
             if (world.hasRain(water.up())) biteIn -= 100;
             waitTicks = 0;
             return;
@@ -130,7 +131,8 @@ public class FishGoal extends Goal {
                 .add(LootContextParameters.ORIGIN, surface)
                 .add(LootContextParameters.TOOL, rod)
                 .add(LootContextParameters.THIS_ENTITY, companion)
-                .luck(companion.getCompanionLevel() * 0.1f)
+                .luck(companion.getCompanionLevel() * 0.1f
+                        + (companion.hasPerk(com.saiden.druzhok.entity.Perk.SEA_LUCK) ? 3.0f : 0.0f))
                 .build(LootContextTypes.FISHING);
         LootTable table = world.getServer().getReloadableRegistries().getLootTable(LootTables.FISHING_GAMEPLAY);
         for (ItemStack caught : table.generateLoot(params)) {
@@ -141,6 +143,7 @@ public class FishGoal extends Goal {
             }
         }
         rod.damage(1, companion, EquipmentSlot.MAINHAND);
+        companion.addBranchXp(com.saiden.druzhok.entity.Branch.NATURE, 2);
         companion.onWorkTick();
         if (++catches % 5 == 0) companion.addFriendship(1);
         biteIn = -1;

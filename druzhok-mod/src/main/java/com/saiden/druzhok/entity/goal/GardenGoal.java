@@ -80,7 +80,12 @@ public class GardenGoal extends Goal {
         if (slot >= 0) {
             ServerWorld world = (ServerWorld) companion.getWorld();
             ItemStack meal = companion.getInventory().getStack(slot);
+            int before = meal.getCount();
             if (BoneMealItem.useOnFertilizable(meal, world, crop)) {
+                if (companion.hasPerk(com.saiden.druzhok.entity.Perk.GREEN) && meal.getCount() < before
+                        && companion.getRandom().nextFloat() < 0.3f) {
+                    meal.increment(1); // садовод бережёт муку
+                }
                 world.syncWorldEvent(WorldEvents.BONE_MEAL_USED, crop, 15);
                 companion.swingHand(Hand.MAIN_HAND);
                 companion.onWorkTick();

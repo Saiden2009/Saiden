@@ -33,6 +33,16 @@ public record OrderPayload(int entityId, String tag) implements CustomPayload {
             if (companion.squaredDistanceTo(player) < 8 * 8) companion.openBackpack(player);
             return;
         }
+        if (payload.tag().startsWith("perk:")) {
+            com.saiden.druzhok.entity.Perk perk = com.saiden.druzhok.entity.Perk.byKey(payload.tag().substring(5));
+            if (perk != null) companion.takePerk(perk, player);
+            return;
+        }
+        if (payload.tag().startsWith("reset:")) {
+            com.saiden.druzhok.entity.Branch branch = com.saiden.druzhok.entity.Branch.byKey(payload.tag().substring(6));
+            if (branch != null) companion.resetBranch(branch, player);
+            return;
+        }
         Order order = Order.byTag(payload.tag());
         if (order != null) companion.executeOrder(order, player, true);
     }

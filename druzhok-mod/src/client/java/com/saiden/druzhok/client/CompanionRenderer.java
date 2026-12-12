@@ -26,6 +26,8 @@ public class CompanionRenderer extends BipedEntityRenderer<CompanionEntity, Comp
                 new BipedEntityModel<>(ctx.getPart(EntityModelLayers.PLAYER_INNER_ARMOR)),
                 new BipedEntityModel<>(ctx.getPart(EntityModelLayers.PLAYER_OUTER_ARMOR)),
                 ctx.getModelManager()));
+        this.addFeature(new net.minecraft.client.render.entity.feature.ElytraFeatureRenderer<>(this,
+                ctx.getModelLoader()));
         this.addFeature(new FaceFeature(this));
     }
 
@@ -69,6 +71,19 @@ public class CompanionRenderer extends BipedEntityRenderer<CompanionEntity, Comp
                     TextRenderer.TextLayerType.NORMAL, 0xE6FFFFFF, LightmapTextureManager.MAX_LIGHT_COORDINATE);
         }
         matrices.pop();
+    }
+
+    /** Полёт на элитрах: наклоняемся по направлению полёта, как игрок. */
+    @Override
+    protected void setupTransforms(CompanionEntity entity, MatrixStack matrices, float animationProgress,
+                                   float bodyYaw, float tickDelta, float scale) {
+        super.setupTransforms(entity, matrices, animationProgress, bodyYaw, tickDelta, scale);
+        if (entity.isFallFlying()) {
+            float ticks = entity.getFallFlyingTicks() + tickDelta;
+            float k = net.minecraft.util.math.MathHelper.clamp(ticks * ticks / 100.0f, 0.0f, 1.0f);
+            matrices.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_X
+                    .rotationDegrees(k * (-90.0f - entity.getPitch(tickDelta))));
+        }
     }
 
     @Override

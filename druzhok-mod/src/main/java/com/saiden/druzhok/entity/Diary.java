@@ -102,6 +102,9 @@ public class Diary {
         if (arg.startsWith("skill:")) {
             return Text.translatable("skill.druzhok." + arg.substring(6));
         }
+        if (arg.startsWith("perk:")) {
+            return Text.translatable("perk.druzhok." + arg.substring(5));
+        }
         return Text.literal(arg);
     }
 

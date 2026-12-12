@@ -3,6 +3,8 @@ package com.saiden.druzhok.entity.goal;
 import com.saiden.druzhok.entity.CompanionEntity;
 import com.saiden.druzhok.entity.CompanionMode;
 import com.saiden.druzhok.entity.Skill;
+import com.saiden.druzhok.entity.Branch;
+import com.saiden.druzhok.entity.Perk;
 import net.fabricmc.fabric.api.tag.convention.v2.ConventionalBlockTags;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
@@ -42,6 +44,9 @@ public class WorkGoal extends Goal {
     private int ticksOnTarget;
     private int searchCooldown;
     private int repathTicks;
+    /** Жила: где добыли последнюю руду и какую. */
+    private BlockPos veinFrom;
+    private Block veinBlock;
 
     public WorkGoal(CompanionEntity companion) {
         this.companion = companion;
@@ -156,6 +161,19 @@ public class WorkGoal extends Goal {
         }
         world.breakBlock(pos, false, companion);
 
+        if (workingMode == CompanionMode.MINE && state.isIn(ConventionalBlockTags.ORES)) {
+            minePerks(world, pos, state, drops);
+            companion.addBranchXp(Branch.MINE, isValuable(state) ? 3 : 1);
+        } else if (workingMode == CompanionMode.WOOD && state.isIn(BlockTags.LOGS)) {
+            int felled = companion.hasPerk(Perk.TIMBER) ? fellTree(world, pos, state, tool, drops) : 0;
+            companion.addBranchXp(Branch.NATURE, 1 + felled / 2);
+        } else if (workingMode == CompanionMode.FARM && state.getBlock() instanceof CropBlock) {
+            if (companion.hasPerk(Perk.GREEN) && companion.getRandom().nextFloat() < 0.3f && !drops.isEmpty()) {
+                drops.add(drops.get(0).copyWithCount(1));
+            }
+            companion.addBranchXp(Branch.NATURE, 1);
+        }
+
         if (workingMode == CompanionMode.FARM && state.getBlock() instanceof CropBlock crop) {
             replant(world, pos, crop, drops);
         }
@@ -172,6 +190,63 @@ public class WorkGoal extends Goal {
             tool.damage(1, companion, EquipmentSlot.MAINHAND);
         }
         companion.onBlockHarvested();
+    }
+
+    /** Удача, жила и находки. */
+    private void minePerks(ServerWorld world, BlockPos pos, BlockState state, List<ItemStack> drops) {
+        float luck = companion.hasPerk(Perk.LUCK3) ? 0.5f : companion.hasPerk(Perk.LUCK2) ? 0.35f
+                : companion.hasPerk(Perk.LUCK1) ? 0.2f : 0.0f;
+        if (luck > 0 && !drops.isEmpty() && companion.getRandom().nextFloat() < luck) {
+            ItemStack first = drops.get(0);
+            if (!first.isOf(state.getBlock().asItem())) drops.add(first.copyWithCount(1)); // руда, не сам блок
+        }
+        if (companion.hasPerk(Perk.VEIN)) {
+            veinFrom = pos.toImmutable();
+            veinBlock = state.getBlock();
+        }
+        if (companion.hasPerk(Perk.FINDS) && companion.getRandom().nextFloat() < 0.03f) {
+            var params = new net.minecraft.loot.context.LootContextParameterSet.Builder(world)
+                    .add(net.minecraft.loot.context.LootContextParameters.ORIGIN, Vec3d.ofCenter(pos))
+                    .add(net.minecraft.loot.context.LootContextParameters.THIS_ENTITY, companion)
+                    .build(net.minecraft.loot.context.LootContextTypes.CHEST);
+            var table = world.getServer().getReloadableRegistries()
+                    .getLootTable(net.minecraft.loot.LootTables.SIMPLE_DUNGEON_CHEST);
+            List<ItemStack> loot = table.generateLoot(params);
+            if (!loot.isEmpty()) {
+                ItemStack find = loot.get(companion.getRandom().nextInt(loot.size()));
+                drops.add(find);
+                companion.notifyOwner(net.minecraft.text.Text.translatable("message.druzhok.find",
+                        companion.getDisplayName(), find.toHoverableText())
+                        .formatted(net.minecraft.util.Formatting.LIGHT_PURPLE));
+            }
+        }
+    }
+
+    /** Дровосек: валит всё дерево целиком (брёвна того же вида, что держатся на этом). */
+    private int fellTree(ServerWorld world, BlockPos base, BlockState log, ItemStack tool, List<ItemStack> drops) {
+        java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<>();
+        Set<BlockPos> seen = new HashSet<>();
+        queue.add(base);
+        seen.add(base);
+        int felled = 0;
+        while (!queue.isEmpty() && felled < 64) {
+            BlockPos at = queue.poll();
+            for (BlockPos n : BlockPos.iterate(at.add(-1, 0, -1), at.add(1, 1, 1))) {
+                if (n.getY() < base.getY() || !seen.add(n.toImmutable())) continue;
+                BlockState s = world.getBlockState(n);
+                if (!s.isOf(log.getBlock())) continue;
+                BlockPos imm = n.toImmutable();
+                drops.addAll(Block.getDroppedStacks(s, world, imm, null, companion, tool));
+                world.breakBlock(imm, false, companion);
+                if (!tool.isEmpty() && tool.isDamageable()) {
+                    tool.damage(1, companion, EquipmentSlot.MAINHAND);
+                    if (tool.isEmpty()) return felled + 1; // топор сломался
+                }
+                queue.add(imm);
+                felled++;
+            }
+        }
+        return felled;
     }
 
     /** Срубил нижнее бревно на земле — сажает саженец (того же дерева, если есть в рюкзаке). */
@@ -235,6 +310,12 @@ public class WorkGoal extends Goal {
     }
 
     private BlockPos findTarget() {
+        if (workingMode == CompanionMode.MINE && veinFrom != null) {
+            for (BlockPos pos : BlockPos.iterateOutwards(veinFrom, 1, 1, 1)) {
+                if (isValidTarget(pos)) return pos.toImmutable();
+            }
+            veinFrom = null;
+        }
         int horizontal = workingMode == CompanionMode.WOOD ? 10 : 8;
         int vertical = switch (workingMode) {
             case FARM -> 2;
@@ -252,12 +333,18 @@ public class WorkGoal extends Goal {
         World world = companion.getWorld();
         BlockState state = world.getBlockState(pos);
         return switch (workingMode) {
-            case MINE -> state.isIn(ConventionalBlockTags.ORES) && isExposed(world, pos)
+            case MINE -> state.isIn(ConventionalBlockTags.ORES)
+                    && (isExposed(world, pos) || inVein(pos, state))
                     && companion.hasToolFor(state);
             case WOOD -> state.isIn(BlockTags.LOGS) && hasNaturalLeavesAbove(world, pos);
             case FARM -> state.getBlock() instanceof CropBlock crop && crop.isMature(state);
             default -> false;
         };
+    }
+
+    private boolean inVein(BlockPos pos, BlockState state) {
+        return veinFrom != null && state.isOf(veinBlock) && Math.abs(pos.getX() - veinFrom.getX()) <= 1
+                && Math.abs(pos.getY() - veinFrom.getY()) <= 1 && Math.abs(pos.getZ() - veinFrom.getZ()) <= 1;
     }
 
     private static boolean isExposed(World world, BlockPos pos) {
