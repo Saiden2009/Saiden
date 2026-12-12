@@ -147,6 +147,8 @@ public class CompanionEntity extends TameableEntity {
     private Boolean wasRaining;
     private boolean dozing;
     private boolean wasInWater;
+    @Nullable
+    private com.saiden.druzhok.repair.CreeperRepair.Job repairJob;
     private int fireTalkCooldown;
     private int ownerStareTicks;
     /** Каких зверей Дружок уже обсуждал недавно (id типа → тик мира, когда можно снова). */
@@ -219,8 +221,10 @@ public class CompanionEntity extends TameableEntity {
             }
         });
         this.goalSelector.add(6, new GuardPostGoal(this));
+        this.goalSelector.add(6, new com.saiden.druzhok.repair.RepairGoal(this));
         this.goalSelector.add(7, new WorkGoal(this));
         this.goalSelector.add(7, new com.saiden.druzhok.entity.goal.HerdGoal(this));
+        this.goalSelector.add(7, new com.saiden.druzhok.entity.goal.GardenGoal(this));
         this.goalSelector.add(7, new com.saiden.druzhok.entity.goal.FishGoal(this));
         this.goalSelector.add(7, new com.saiden.druzhok.entity.goal.HomeChoresGoal(this));
         this.goalSelector.add(7, new GoHomeGoal(this));
@@ -1093,6 +1097,29 @@ public class CompanionEntity extends TameableEntity {
         }
         diary.fromNbt(nbt.getCompound("Diary"));
         applyLevelStats(false);
+    }
+
+    // ---------------------------------------------------------------- починка после крипера
+
+    @Nullable
+    public com.saiden.druzhok.repair.CreeperRepair.Job getRepairJob() {
+        return repairJob;
+    }
+
+    public void startRepair(com.saiden.druzhok.repair.CreeperRepair.Job job) {
+        this.repairJob = job;
+        if (isSleeping()) wakeUp();
+    }
+
+    public void finishRepair() {
+        this.repairJob = null;
+    }
+
+    /** Реплика про починку: repair.druzhok.<key>.1..3 (свои строки, с эмоцией). */
+    public void sayRepair(String key, String emotion) {
+        Text text = Text.translatable("repair.druzhok." + key + "." + (1 + random.nextInt(3)));
+        ambientCooldown = Math.max(ambientCooldown, 200);
+        Speech.say(this, text, null, true, emotion);
     }
 
     // ---------------------------------------------------------------- внешность

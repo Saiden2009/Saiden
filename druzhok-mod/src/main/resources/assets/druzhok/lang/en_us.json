@@ -240,5 +240,17 @@
   "wheel.druzhok.home": "Go home",
   "wheel.druzhok.sethome": "Home is here",
   "wheel.druzhok.backpack": "Backpack",
-  "wheel.druzhok.locked": "%s — unlocks at level %s"
+  "wheel.druzhok.locked": "%s — unlocks at level %s",
+  "repair.druzhok.start.1": "Oh no! The creeper blew it all up... I'll gather everything and fix it!",
+  "repair.druzhok.start.2": "I didn't protect it! Sorry. Fixing it now.",
+  "repair.druzhok.start.3": "Boom... Okay, I'll put it all back.",
+  "repair.druzhok.done.1": "Phew, all patched up! Good as new.",
+  "repair.druzhok.done.2": "Done! Like there was never a creeper.",
+  "repair.druzhok.done.3": "Fixed! I won't let one get that close again.",
+  "repair.druzhok.partial.1": "I placed everything I had blocks for. Sorry about the rest.",
+  "repair.druzhok.partial.2": "Almost fixed. Bring me more blocks and I'll finish.",
+  "repair.druzhok.partial.3": "Patched what I could. A few holes are left.",
+  "repair.druzhok.none.1": "I wanted to fix it, but I have no blocks...",
+  "repair.druzhok.none.2": "Nothing to patch with. Give me blocks and I'll do it.",
+  "repair.druzhok.none.3": "Not a single matching block. I couldn't."
 }

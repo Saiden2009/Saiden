@@ -240,5 +240,17 @@
   "wheel.druzhok.home": "Домой",
   "wheel.druzhok.sethome": "Дом здесь",
   "wheel.druzhok.backpack": "Рюкзак",
-  "wheel.druzhok.locked": "%s — откроется на уровне %s"
+  "wheel.druzhok.locked": "%s — откроется на уровне %s",
+  "repair.druzhok.start.1": "Ой нет! Крипер всё разнёс... Сейчас соберу и починю!",
+  "repair.druzhok.start.2": "Не уберёг! Прости. Уже бегу чинить.",
+  "repair.druzhok.start.3": "Бабах... Ладно, сейчас всё поставлю обратно.",
+  "repair.druzhok.done.1": "Фух, всё залатал! Как новенькое.",
+  "repair.druzhok.done.2": "Готово! Будто никакого крипера и не было.",
+  "repair.druzhok.done.3": "Починил! В следующий раз близко его не подпущу.",
+  "repair.druzhok.partial.1": "Поставил всё, на что хватило блоков. Остальное — прости, нечем.",
+  "repair.druzhok.partial.2": "Почти починил. Не хватило материалов, принеси — доделаю.",
+  "repair.druzhok.partial.3": "Залатал, сколько смог. Дырочки ещё остались.",
+  "repair.druzhok.none.1": "Хотел починить, но нечем... Блоков совсем нет.",
+  "repair.druzhok.none.2": "Нечем латать. Дай мне блоков — и всё сделаю.",
+  "repair.druzhok.none.3": "Эх, ни одного подходящего блока. Не смог."
 }

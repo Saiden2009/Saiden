@@ -159,6 +159,9 @@ public class WorkGoal extends Goal {
         if (workingMode == CompanionMode.FARM && state.getBlock() instanceof CropBlock crop) {
             replant(world, pos, crop, drops);
         }
+        if (workingMode == CompanionMode.WOOD && state.isIn(BlockTags.LOGS)) {
+            plantSapling(world, pos, state);
+        }
 
         for (ItemStack drop : drops) {
             ItemStack rest = companion.insertStack(drop);
@@ -169,6 +172,35 @@ public class WorkGoal extends Goal {
             tool.damage(1, companion, EquipmentSlot.MAINHAND);
         }
         companion.onBlockHarvested();
+    }
+
+    /** Срубил нижнее бревно на земле — сажает саженец (того же дерева, если есть в рюкзаке). */
+    private void plantSapling(ServerWorld world, BlockPos pos, BlockState log) {
+        if (!world.getBlockState(pos.down()).isIn(BlockTags.DIRT) || !world.getBlockState(pos).isAir()) return;
+        String wood = Registries.BLOCK.getId(log.getBlock()).getPath().replace("stripped_", "").replace("_log", "")
+                .replace("_wood", "");
+        var inv = companion.getInventory();
+        int any = -1;
+        int same = -1;
+        for (int i = 0; i < inv.size(); i++) {
+            ItemStack s = inv.getStack(i);
+            if (!s.isIn(net.minecraft.registry.tag.ItemTags.SAPLINGS)
+                    || !(s.getItem() instanceof net.minecraft.item.BlockItem)) continue;
+            if (any < 0) any = i;
+            if (Registries.ITEM.getId(s.getItem()).getPath().startsWith(wood + "_")) {
+                same = i;
+                break;
+            }
+        }
+        int slot = same >= 0 ? same : any;
+        if (slot < 0) return;
+        Block sapling = ((net.minecraft.item.BlockItem) inv.getStack(slot).getItem()).getBlock();
+        BlockState planted = sapling.getDefaultState();
+        if (!planted.canPlaceAt(world, pos)) return;
+        world.setBlockState(pos, planted);
+        world.playSound(null, pos, net.minecraft.sound.SoundEvents.BLOCK_GRASS_PLACE,
+                net.minecraft.sound.SoundCategory.BLOCKS, 0.8f, 1.0f);
+        inv.removeStack(slot, 1);
     }
 
     private void replant(ServerWorld world, BlockPos pos, CropBlock crop, List<ItemStack> drops) {
