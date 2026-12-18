@@ -1,0 +1,14 @@
+{
+  "name": "Грибница — Mycelia",
+  "short_name": "Грибница",
+  "description": "Idle-игра о светящейся подземной сети.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#050b09",
+  "theme_color": "#07100d",
+  "lang": "ru",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
