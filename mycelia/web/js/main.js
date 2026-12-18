@@ -11,6 +11,7 @@
   let lastTs = 0;
   let lastSave = 0;
   let booted = false;
+  let hotSave = null; // снимок, который площадка артефактов возвращает после перезагрузки страницы
 
   const nat = () => root.MyceliaNative || null;
   const $ = (id) => document.getElementById(id);
@@ -20,6 +21,7 @@
   // ---------------------------------------------------------------------------
   function readSaves() {
     const out = [];
+    if (hotSave) out.push(hotSave);
     try { const a = root.localStorage.getItem(KEY); if (a) out.push(a); } catch (e) { /* хранилище недоступно */ }
     const n = nat();
     if (n && n.loadBackup) {
@@ -151,7 +153,11 @@
   // ---------------------------------------------------------------------------
   // Старт
   // ---------------------------------------------------------------------------
-  function boot() {
+  const hot = () => (root.claude && root.claude.hot) || null;
+
+  function boot(data) {
+    if (booted) return;
+    if (data && typeof data.save === 'string') hotSave = data.save;
     const now = Date.now();
     S = loadState(now);
     const fresh = !S;
@@ -168,6 +174,10 @@
     if (fresh || !(S.flags.tut & 1)) U.showIntro();
     if (offline && offline.elapsed > 60 && offline.gain > 0) U.showOffline(offline);
     save();
+    const h = hot();
+    if (h && h.snapshot) {
+      try { h.snapshot(() => ({ save: E.serialize(S) })); } catch (e) { /* площадка недоступна */ }
+    }
     root.requestAnimationFrame(frame);
 
     // звук можно включить только после жеста пользователя
@@ -189,6 +199,16 @@
     root.addEventListener('beforeunload', save);
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
-  else boot();
+  function start() {
+    const h = hot();
+    if (h && h.ready) {
+      try { h.ready(boot); } catch (e) { boot({}); }
+      setTimeout(() => boot({}), 2000); // на случай, если площадка так и не ответит
+    } else {
+      boot((h && h.data) || {});
+    }
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
 })(typeof window !== 'undefined' ? window : globalThis);

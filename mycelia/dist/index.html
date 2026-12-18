@@ -7,6 +7,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="description" content="Грибница — idle-игра о светящейся подземной сети.">
 <title>Грибница</title>
+<meta name="claude:search" content="Грибница (Mycelia) — idle-игра, инкрементальный кликер о светящейся грибнице, которая растёт из одной споры под старым лесом до сети размером с планету. Игрок тапает по земле, покупает гифы и другие ростки, ловит светлячков, переживает смену сезонов, проводит спороношение (престиж), выбирает мутации и строит споровый ковчег. Ночной лес с биолюминесцентными нитями под землёй нарисован на canvas, снизу — вкладки роста, улучшений, спор и летописи.">
 <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiI+CiAgPGRlZnM+CiAgICA8cmFkaWFsR3JhZGllbnQgaWQ9ImJnIiBjeD0iNTAlIiBjeT0iNTYlIiByPSI3MiUiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiMxNDQwMmYiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIwLjU1IiBzdG9wLWNvbG9yPSIjMDgxYTEyIi8+CiAgICAgIDxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzAzMDgwNiIvPgogICAgPC9yYWRpYWxHcmFkaWVudD4KICAgIDxyYWRpYWxHcmFkaWVudCBpZD0iZ2xvdyIgY3g9IjUwJSIgY3k9IjUwJSIgcj0iNTAlIj4KICAgICAgPHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjOWVmZmQ4IiBzdG9wLW9wYWNpdHk9IjAuNzUiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIwLjQiIHN0b3AtY29sb3I9IiM1ZWYwYjgiIHN0b3Atb3BhY2l0eT0iMC4yNSIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiM1ZWYwYjgiIHN0b3Atb3BhY2l0eT0iMCIvPgogICAgPC9yYWRpYWxHcmFkaWVudD4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0iY2FwIiB4MT0iMCIgeTE9IjAiIHgyPSIwIiB5Mj0iMSI+CiAgICAgIDxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iI2Q0ZmZmMCIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjAuNSIgc3RvcC1jb2xvcj0iIzZmZjVjMiIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMyN2IwN2UiLz4KICAgIDwvbGluZWFyR3JhZGllbnQ+CiAgICA8ZmlsdGVyIGlkPSJibHVyIiB4PSItNTAlIiB5PSItNTAlIiB3aWR0aD0iMjAwJSIgaGVpZ2h0PSIyMDAlIj48ZmVHYXVzc2lhbkJsdXIgc3RkRGV2aWF0aW9uPSI3Ii8+PC9maWx0ZXI+CiAgPC9kZWZzPgogIDxyZWN0IHdpZHRoPSI1MTIiIGhlaWdodD0iNTEyIiByeD0iMTEyIiBmaWxsPSJ1cmwoI2JnKSIvPgogIDxjaXJjbGUgY3g9IjI1NiIgY3k9IjIwMCIgcj0iMTkwIiBmaWxsPSJ1cmwoI2dsb3cpIiBvcGFjaXR5PSIwLjciLz4KICA8cGF0aCBkPSJNNzAgMzAwUTI1NiAyODQgNDQyIDMwMCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNWVmMGI4IiBzdHJva2Utb3BhY2l0eT0iMC4yOCIgc3Ryb2tlLXdpZHRoPSI0IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz4KICA8ZyBmaWxsPSJub25lIiBzdHJva2UtbGluZWNhcD0icm91bmQiPgogICAgPHBhdGggZD0iTTI1NiAzMDBDMjIyIDMyOCAxNzIgMzQyIDEyMCA0MDIgTTE4MiAzNTBDMTY0IDM4MCAxNTIgNDE4IDE0MiA0NTIgTTI1NiAzMDBDMjUyIDM1MCAyNDAgNDAyIDI1MCA0NjIgTTI1NiAzMDBDMjk4IDMyOCAzNTAgMzQ2IDM5NCA0MDAgTTMzOCAzNDRDMzYwIDM3MiAzNzIgNDEwIDM4MCA0NTIgTTI1NiAzMDBDMjI2IDMxOCAxNTIgMzEwIDkyIDMzMiBNMjU2IDMwMEMyODggMzE4IDM2OCAzMTIgNDIwIDMzNCBNMjUwIDQwMkMyMjYgNDIwIDIwNiA0MjYgMTg4IDQ0MiBNMjQ3IDM4MEMyNzQgNDA0IDMwMCA0MTIgMzE4IDQzNiIgc3Ryb2tlPSIjNWVmMGI4IiBzdHJva2Utb3BhY2l0eT0iMC40NSIgc3Ryb2tlLXdpZHRoPSIxOCIgZmlsdGVyPSJ1cmwoI2JsdXIpIi8+CiAgICA8cGF0aCBkPSJNMjU2IDMwMEMyMjIgMzI4IDE3MiAzNDIgMTIwIDQwMiBNMTgyIDM1MEMxNjQgMzgwIDE1MiA0MTggMTQyIDQ1MiBNMjU2IDMwMEMyNTIgMzUwIDI0MCA0MDIgMjUwIDQ2MiBNMjU2IDMwMEMyOTggMzI4IDM1MCAzNDYgMzk0IDQwMCBNMzM4IDM0NEMzNjAgMzcyIDM3MiA0MTAgMzgwIDQ1MiBNMjU2IDMwMEMyMjYgMzE4IDE1MiAzMTAgOTIgMzMyIE0yNTYgMzAwQzI4OCAzMTggMzY4IDMxMiA0MjAgMzM0IE0yNTAgNDAyQzIyNiA0MjAgMjA2IDQyNiAxODggNDQyIE0yNDcgMzgwQzI3NCA0MDQgMzAwIDQxMiAzMTggNDM2IiBzdHJva2U9IiNjOGZmZWEiIHN0cm9rZS13aWR0aD0iNiIvPgogIDwvZz4KICA8Y2lyY2xlIGN4PSIxMjAiIGN5PSI0MDIiIHI9IjIxLjU5OTk5OTk5OTk5OTk5OCIgZmlsbD0iI2ZmYzQ2YiIgb3BhY2l0eT0iMC4yOCIgZmlsdGVyPSJ1cmwoI2JsdXIpIi8+PGNpcmNsZSBjeD0iMTIwIiBjeT0iNDAyIiByPSI2Ljc1IiBmaWxsPSIjZmZmIi8+PGNpcmNsZSBjeD0iMTIwIiBjeT0iNDAyIiByPSI5IiBmaWxsPSIjZmZjNDZiIiBvcGFjaXR5PSIwLjkiLz48Y2lyY2xlIGN4PSIxNDIiIGN5PSI0NTIiIHI9IjE5LjIiIGZpbGw9IiNjN2EyZmYiIG9wYWNpdHk9IjAuMjgiIGZpbHRlcj0idXJsKCNibHVyKSIvPjxjaXJjbGUgY3g9IjE0MiIgY3k9IjQ1MiIgcj0iNiIgZmlsbD0iI2ZmZiIvPjxjaXJjbGUgY3g9IjE0MiIgY3k9IjQ1MiIgcj0iOCIgZmlsbD0iI2M3YTJmZiIgb3BhY2l0eT0iMC45Ii8+PGNpcmNsZSBjeD0iMjUwIiBjeT0iNDYyIiByPSIyMS41OTk5OTk5OTk5OTk5OTgiIGZpbGw9IiM5ZWZmZDgiIG9wYWNpdHk9IjAuMjgiIGZpbHRlcj0idXJsKCNibHVyKSIvPjxjaXJjbGUgY3g9IjI1MCIgY3k9IjQ2MiIgcj0iNi43NSIgZmlsbD0iI2ZmZiIvPjxjaXJjbGUgY3g9IjI1MCIgY3k9IjQ2MiIgcj0iOSIgZmlsbD0iIzllZmZkOCIgb3BhY2l0eT0iMC45Ii8+PGNpcmNsZSBjeD0iMzk0IiBjeT0iNDAwIiByPSIyMS41OTk5OTk5OTk5OTk5OTgiIGZpbGw9IiNmZmM0NmIiIG9wYWNpdHk9IjAuMjgiIGZpbHRlcj0idXJsKCNibHVyKSIvPjxjaXJjbGUgY3g9IjM5NCIgY3k9IjQwMCIgcj0iNi43NSIgZmlsbD0iI2ZmZiIvPjxjaXJjbGUgY3g9IjM5NCIgY3k9IjQwMCIgcj0iOSIgZmlsbD0iI2ZmYzQ2YiIgb3BhY2l0eT0iMC45Ii8+PGNpcmNsZSBjeD0iMzgwIiBjeT0iNDUyIiByPSIxOS4yIiBmaWxsPSIjYzdhMmZmIiBvcGFjaXR5PSIwLjI4IiBmaWx0ZXI9InVybCgjYmx1cikiLz48Y2lyY2xlIGN4PSIzODAiIGN5PSI0NTIiIHI9IjYiIGZpbGw9IiNmZmYiLz48Y2lyY2xlIGN4PSIzODAiIGN5PSI0NTIiIHI9IjgiIGZpbGw9IiNjN2EyZmYiIG9wYWNpdHk9IjAuOSIvPjxjaXJjbGUgY3g9IjkyIiBjeT0iMzMyIiByPSIxOS4yIiBmaWxsPSIjOWVmZmQ4IiBvcGFjaXR5PSIwLjI4IiBmaWx0ZXI9InVybCgjYmx1cikiLz48Y2lyY2xlIGN4PSI5MiIgY3k9IjMzMiIgcj0iNiIgZmlsbD0iI2ZmZiIvPjxjaXJjbGUgY3g9IjkyIiBjeT0iMzMyIiByPSI4IiBmaWxsPSIjOWVmZmQ4IiBvcGFjaXR5PSIwLjkiLz48Y2lyY2xlIGN4PSI0MjAiIGN5PSIzMzQiIHI9IjE5LjIiIGZpbGw9IiM5ZWZmZDgiIG9wYWNpdHk9IjAuMjgiIGZpbHRlcj0idXJsKCNibHVyKSIvPjxjaXJjbGUgY3g9IjQyMCIgY3k9IjMzNCIgcj0iNiIgZmlsbD0iI2ZmZiIvPjxjaXJjbGUgY3g9IjQyMCIgY3k9IjMzNCIgcj0iOCIgZmlsbD0iIzllZmZkOCIgb3BhY2l0eT0iMC45Ii8+PGNpcmNsZSBjeD0iMTg4IiBjeT0iNDQyIiByPSIxNi44IiBmaWxsPSIjZmZjNDZiIiBvcGFjaXR5PSIwLjI4IiBmaWx0ZXI9InVybCgjYmx1cikiLz48Y2lyY2xlIGN4PSIxODgiIGN5PSI0NDIiIHI9IjUuMjUiIGZpbGw9IiNmZmYiLz48Y2lyY2xlIGN4PSIxODgiIGN5PSI0NDIiIHI9IjciIGZpbGw9IiNmZmM0NmIiIG9wYWNpdHk9IjAuOSIvPjxjaXJjbGUgY3g9IjMxOCIgY3k9IjQzNiIgcj0iMTYuOCIgZmlsbD0iI2M3YTJmZiIgb3BhY2l0eT0iMC4yOCIgZmlsdGVyPSJ1cmwoI2JsdXIpIi8+PGNpcmNsZSBjeD0iMzE4IiBjeT0iNDM2IiByPSI1LjI1IiBmaWxsPSIjZmZmIi8+PGNpcmNsZSBjeD0iMzE4IiBjeT0iNDM2IiByPSI3IiBmaWxsPSIjYzdhMmZmIiBvcGFjaXR5PSIwLjkiLz4KICA8cGF0aCBkPSJNMjM0IDMwMkMyMzkgMjcyIDIzNyAyNDYgMjQxIDIyMkgyNzFDMjc1IDI0NiAyNzMgMjcyIDI3OCAzMDJaIiBmaWxsPSIjZWFmZmY1Ii8+CiAgPHBhdGggZD0iTTIzNCAzMDJDMjM5IDI3MiAyMzcgMjQ2IDI0MSAyMjJIMjUyQzI0OSAyNDggMjUwIDI3NiAyNDcgMzAyWiIgZmlsbD0iI2JmZTlkOCIvPgogIDxwYXRoIGQ9Ik0xNDYgMjM0QzE1NiAxNjAgMjA4IDEyMCAyNTYgMTIwUzM1NiAxNjAgMzY2IDIzNEMzMzAgMjQ4IDE4MiAyNDggMTQ2IDIzNFoiIGZpbGw9InVybCgjY2FwKSIvPgogIDxwYXRoIGQ9Ik0xNDYgMjM0QzE4MiAyNDggMzMwIDI0OCAzNjYgMjM0QzMzNiAyNTggMTc2IDI1OCAxNDYgMjM0WiIgZmlsbD0iIzFkOGY2OCIvPgogIDxnIGZpbGw9IiNmMmZmZjkiIG9wYWNpdHk9IjAuOSI+CiAgICA8Y2lyY2xlIGN4PSIyMTQiIGN5PSIxNjgiIHI9IjExIi8+PGNpcmNsZSBjeD0iMjYzIiBjeT0iMTQ4IiByPSI4Ii8+PGNpcmNsZSBjeD0iMzA2IiBjeT0iMTc4IiByPSIxMiIvPgogICAgPGNpcmNsZSBjeD0iMjQwIiBjeT0iMjAyIiByPSI2LjUiLz48Y2lyY2xlIGN4PSIzMzIiIGN5PSIyMTQiIHI9IjYuNSIvPjxjaXJjbGUgY3g9IjE4NCIgY3k9IjIxMCIgcj0iNy41Ii8+CiAgPC9nPgogIDxjaXJjbGUgY3g9IjE4OCIgY3k9IjkyIiByPSIxMyIgZmlsbD0iI2M3YTJmZiIgb3BhY2l0eT0iMC4zIiBmaWx0ZXI9InVybCgjYmx1cikiLz48Y2lyY2xlIGN4PSIxODgiIGN5PSI5MiIgcj0iNSIgZmlsbD0iI2M3YTJmZiIvPjxjaXJjbGUgY3g9IjMyMiIgY3k9IjgwIiByPSIxNS42MDAwMDAwMDAwMDAwMDEiIGZpbGw9IiNmZmM0NmIiIG9wYWNpdHk9IjAuMyIgZmlsdGVyPSJ1cmwoI2JsdXIpIi8+PGNpcmNsZSBjeD0iMzIyIiBjeT0iODAiIHI9IjYiIGZpbGw9IiNmZmM0NmIiLz48Y2lyY2xlIGN4PSIyNTgiIGN5PSI1OCIgcj0iMTAuNCIgZmlsbD0iI2ZmZmZmZiIgb3BhY2l0eT0iMC4zIiBmaWx0ZXI9InVybCgjYmx1cikiLz48Y2lyY2xlIGN4PSIyNTgiIGN5PSI1OCIgcj0iNCIgZmlsbD0iI2ZmZmZmZiIvPjxjaXJjbGUgY3g9IjM3NCIgY3k9IjEyMiIgcj0iMTAuNCIgZmlsbD0iIzllZmZkOCIgb3BhY2l0eT0iMC4zIiBmaWx0ZXI9InVybCgjYmx1cikiLz48Y2lyY2xlIGN4PSIzNzQiIGN5PSIxMjIiIHI9IjQiIGZpbGw9IiM5ZWZmZDgiLz48Y2lyY2xlIGN4PSIxMzgiIGN5PSIxMzIiIHI9IjEwLjQiIGZpbGw9IiM5ZWZmZDgiIG9wYWNpdHk9IjAuMyIgZmlsdGVyPSJ1cmwoI2JsdXIpIi8+PGNpcmNsZSBjeD0iMTM4IiBjeT0iMTMyIiByPSI0IiBmaWxsPSIjOWVmZmQ4Ii8+Cjwvc3ZnPgo=">
 <style>
 /* Грибница — стили */
@@ -5402,6 +5403,7 @@ textarea { font-family: ui-monospace, Menlo, Consolas, monospace; }
   let lastTs = 0;
   let lastSave = 0;
   let booted = false;
+  let hotSave = null; // снимок, который площадка артефактов возвращает после перезагрузки страницы
 
   const nat = () => root.MyceliaNative || null;
   const $ = (id) => document.getElementById(id);
@@ -5411,6 +5413,7 @@ textarea { font-family: ui-monospace, Menlo, Consolas, monospace; }
   // ---------------------------------------------------------------------------
   function readSaves() {
     const out = [];
+    if (hotSave) out.push(hotSave);
     try { const a = root.localStorage.getItem(KEY); if (a) out.push(a); } catch (e) { /* хранилище недоступно */ }
     const n = nat();
     if (n && n.loadBackup) {
@@ -5542,7 +5545,11 @@ textarea { font-family: ui-monospace, Menlo, Consolas, monospace; }
   // ---------------------------------------------------------------------------
   // Старт
   // ---------------------------------------------------------------------------
-  function boot() {
+  const hot = () => (root.claude && root.claude.hot) || null;
+
+  function boot(data) {
+    if (booted) return;
+    if (data && typeof data.save === 'string') hotSave = data.save;
     const now = Date.now();
     S = loadState(now);
     const fresh = !S;
@@ -5559,6 +5566,10 @@ textarea { font-family: ui-monospace, Menlo, Consolas, monospace; }
     if (fresh || !(S.flags.tut & 1)) U.showIntro();
     if (offline && offline.elapsed > 60 && offline.gain > 0) U.showOffline(offline);
     save();
+    const h = hot();
+    if (h && h.snapshot) {
+      try { h.snapshot(() => ({ save: E.serialize(S) })); } catch (e) { /* площадка недоступна */ }
+    }
     root.requestAnimationFrame(frame);
 
     // звук можно включить только после жеста пользователя
@@ -5580,8 +5591,18 @@ textarea { font-family: ui-monospace, Menlo, Consolas, monospace; }
     root.addEventListener('beforeunload', save);
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
-  else boot();
+  function start() {
+    const h = hot();
+    if (h && h.ready) {
+      try { h.ready(boot); } catch (e) { boot({}); }
+      setTimeout(() => boot({}), 2000); // на случай, если площадка так и не ответит
+    } else {
+      boot((h && h.data) || {});
+    }
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
 })(typeof window !== 'undefined' ? window : globalThis);
 
 </script>
