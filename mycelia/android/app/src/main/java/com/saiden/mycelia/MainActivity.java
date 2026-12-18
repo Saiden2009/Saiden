@@ -11,6 +11,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.os.VibratorManager;
 import android.view.DisplayCutout;
 import android.view.View;
 import android.view.Window;
@@ -167,10 +168,12 @@ public class MainActivity extends Activity {
         });
     }
 
+    // Вызывается только на Android 12 и ниже: на 13+ при enableOnBackInvokedCallback
+    // «Назад» (и жест, и кнопка) приходит в OnBackInvokedCallback из onCreate.
+    @SuppressLint("GestureBackNavigation")
     @SuppressWarnings("deprecation")
     @Override
     public void onBackPressed() {
-        // Android 12 и ниже; на 13+ работает OnBackInvokedCallback
         handleBack();
     }
 
@@ -211,7 +214,7 @@ public class MainActivity extends Activity {
     private class Bridge {
         @JavascriptInterface
         public void vibrate(int ms) {
-            Vibrator v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+            Vibrator v = vibrator();
             if (v == null || !v.hasVibrator()) return;
             int dur = Math.max(1, Math.min(ms, 400));
             if (Build.VERSION.SDK_INT >= 26) {
@@ -224,6 +227,15 @@ public class MainActivity extends Activity {
         @SuppressWarnings("deprecation")
         private void vibrateLegacy(Vibrator v, int dur) {
             v.vibrate(dur);
+        }
+
+        @SuppressWarnings("deprecation")
+        private Vibrator vibrator() {
+            if (Build.VERSION.SDK_INT >= 31) {
+                VibratorManager vm = (VibratorManager) getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+                return vm != null ? vm.getDefaultVibrator() : null;
+            }
+            return (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
         }
 
         @JavascriptInterface
