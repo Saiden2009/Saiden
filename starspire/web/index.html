@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Звёздный шпиль</title>
+<meta name="claude:search" content="Звёздный шпиль — idle защита башни: герои, мобы, боссы, дары звезды, кузня, оффлайн-награды">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#16302e">
+<meta name="description" content="Idle защита башни: звезда упала на шпиль, и твари Разлома идут за ней. Улучшай башню, собирай героев и дары звезды.">
+<link rel="icon" href="icon.png" type="image/png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <div id="field">
+    <canvas id="cv"></canvas>
+    <div id="hud">
+      <div class="hud-l">
+        <div class="pill wave" id="h-wave"><i class="ico" data-i="wave"></i><div class="wv"><b id="wave">Волна 1</b><small id="biome">Цветущая долина</small></div></div>
+        <div class="pill gold" id="h-gold"><i class="ico" data-i="coin"></i><b id="gold">0</b></div>
+        <div class="pill shard" id="h-shards"><i class="ico" data-i="shard"></i><b id="shards">0</b></div>
+      </div>
+      <div class="hud-r">
+        <div class="rrow">
+          <button class="rbtn" id="b-speed" aria-label="Скорость">×1</button>
+          <button class="rbtn" id="b-menu" aria-label="Меню"><i class="ico" data-i="gear"></i></button>
+        </div>
+        <div class="hstrip" id="hstrip"></div>
+        <button id="b-meteor" class="meteor" aria-label="Метеор"><canvas width="96" height="96"></canvas><i class="ico" data-i="meteor"></i><b id="metcount">2</b></button>
+      </div>
+      <div class="bossbar hidden" id="bossbar"><span id="bossname"></span><div class="fill"></div></div>
+      <div class="hpbar" id="hpbar"><div class="fill"></div><div class="shield"></div><span id="hptext">100%</span></div>
+      <div id="banner" class="banner"></div>
+      <div id="toasts"></div>
+    </div>
+  </div>
+  <div id="panel">
+    <div class="tabs" id="tabs">
+      <button data-tab="tower" class="on"><i class="ico" data-i="dmg"></i><span>Башня</span></button>
+      <button data-tab="heroes"><i class="ico" data-i="helmet"></i><span>Герои</span><em class="dot hidden" id="dot-heroes"></em></button>
+      <button data-tab="forge"><i class="ico" data-i="anvil"></i><span>Кузня</span><em class="dot hidden" id="dot-forge"></em></button>
+      <button data-tab="book"><i class="ico" data-i="book"></i><span>Бестиарий</span></button>
+      <button id="b-collapse" class="collapse" aria-label="Свернуть"><i class="chev"></i></button>
+    </div>
+    <div class="pages">
+      <section class="page" id="p-tower">
+        <div class="subtabs">
+          <button data-sub="atk" class="on">Атака</button><button data-sub="def">Защита</button><button data-sub="eco">Казна</button>
+          <div class="grow"></div>
+          <button class="chip" id="b-mult">×1</button>
+          <button class="chip tog hidden" id="b-auto"><i class="ico" data-i="auto"></i>Авто</button>
+        </div>
+        <div class="list" id="l-up"></div>
+      </section>
+      <section class="page hidden" id="p-heroes"><div class="list" id="l-heroes"></div></section>
+      <section class="page hidden" id="p-forge"><div class="forge-head" id="forge-head"></div><div class="list" id="l-forge"></div></section>
+      <section class="page hidden" id="p-book"><div class="book" id="l-book"></div></section>
+    </div>
+  </div>
+  <div id="modal" class="modal hidden"><div class="mcard" id="mcard"></div></div>
+  <div id="boot" class="boot"><div class="boot-star"></div><div class="boot-title">Звёздный шпиль</div><div class="boot-sub">звезда просыпается…</div></div>
+</div>
+<script src="js/core.js"></script>
+<script src="js/art-kit.js"></script>
+<script src="js/art-mobs.js"></script>
+<script src="js/art-bosses.js"></script>
+<script src="js/art-heroes.js"></script>
+<script src="js/art-world.js"></script>
+<script src="js/art-fx.js"></script>
+<script src="js/data.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/render.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

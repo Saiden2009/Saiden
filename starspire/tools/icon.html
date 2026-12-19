@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head><meta charset="UTF-8"><title>Значок</title>
+<style>html,body{margin:0;background:transparent}canvas{display:block}</style></head>
+<body>
+<canvas id="c"></canvas>
+<script src="../web/js/core.js"></script>
+<script src="../web/js/art-kit.js"></script>
+<script src="../web/js/art-world.js"></script>
+<script>
+// Значок игры рисуется тем же кодом, что и башня со звездой в игре.
+// ?mode=full|round|fg|bg|mono&size=N
+(function () {
+  const q = new URLSearchParams(location.search);
+  const mode = q.get('mode') || 'full', S = +q.get('size') || 512;
+  const cv = document.getElementById('c');
+  cv.width = cv.height = S;
+  const g = cv.getContext('2d');
+  const W = SS.art.world, K = SS.kit;
+
+  function background() {
+    const gr = g.createRadialGradient(S * 0.5, S * 0.4, S * 0.05, S * 0.5, S * 0.5, S * 0.75);
+    gr.addColorStop(0, '#3d8a7f');
+    gr.addColorStop(0.45, '#1f5650');
+    gr.addColorStop(1, '#0f2c29');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, S, S);
+    // искорки
+    const rnd = SS.util.rng(7);
+    for (let i = 0; i < 26; i++) {
+      const x = rnd() * S, y = rnd() * S * 0.62, r = (0.6 + rnd() * 1.6) * S / 512;
+      g.fillStyle = 'rgba(255,246,210,' + (0.35 + rnd() * 0.5).toFixed(2) + ')';
+      g.beginPath();
+      g.arc(x, y, r * 2.2, 0, Math.PI * 2);
+      g.fill();
+    }
+    // мягкое сияние за звездой
+    const gl = g.createRadialGradient(S * 0.5, S * 0.4, 0, S * 0.5, S * 0.4, S * 0.42);
+    gl.addColorStop(0, 'rgba(255,226,140,0.55)');
+    gl.addColorStop(1, 'rgba(255,226,140,0)');
+    g.fillStyle = gl;
+    g.fillRect(0, 0, S, S);
+  }
+  function art(scale) {
+    g.save();
+    g.translate(S / 2, S / 2);
+    const k = (S / 512) * scale;
+    g.scale(k, k);
+    // в координатах башни звезда стоит в (0, −204); ставим её чуть выше центра значка
+    const z = 2.05;
+    g.scale(z, z);
+    g.translate(0, 204 - 6);
+    W.tower(g, 4, 'back');
+    g.save();
+    g.translate(0, -212);
+    g.scale(1.75, 1.75);
+    W.star(g, 0.12, 4, 'happy');
+    g.restore();
+    W.tower(g, 4, 'front');
+    g.restore();
+  }
+  function clipShape() {
+    g.beginPath();
+    if (mode === 'round') g.arc(S / 2, S / 2, S / 2, 0, Math.PI * 2);
+    else { const r = S * 0.22; g.moveTo(r, 0); g.arcTo(S, 0, S, S, r); g.arcTo(S, S, 0, S, r); g.arcTo(0, S, 0, 0, r); g.arcTo(0, 0, S, 0, r); g.closePath(); }
+    g.clip();
+  }
+  if (mode === 'bg') { background(); }
+  else if (mode === 'fg') { art(0.62); }
+  else if (mode === 'mono') {
+    // одноцветный силуэт: система берёт только прозрачность, поэтому полупрозрачное сияние убираем
+    art(0.62);
+    const im = g.getImageData(0, 0, S, S), d = im.data;
+    for (let i = 0; i < d.length; i += 4) { const a = d[i + 3] > 170 ? 255 : 0; d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = a; }
+    g.putImageData(im, 0, 0);
+  } else {
+    g.save();
+    clipShape();
+    background();
+    art(1);
+    g.restore();
+  }
+  document.title = 'ready';
+})();
+</script>
+</body>
+</html>

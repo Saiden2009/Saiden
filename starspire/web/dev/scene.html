@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Сцена</title>
+<style>body{margin:0;background:#111}canvas{display:block}</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<script src="../js/core.js"></script>
+<script src="../js/art-kit.js"></script>
+<script src="../js/art-mobs.js"></script>
+<script src="../js/art-bosses.js"></script>
+<script src="../js/art-heroes.js"></script>
+<script src="../js/art-world.js"></script>
+<script src="../js/art-fx.js"></script>
+<script>
+  const q = new URLSearchParams(location.search);
+  const biome = q.get('b') || 'valley';
+  const tier = +(q.get('tier') || 2);
+  const cv = document.getElementById('cv');
+  const Wd = innerWidth, Hd = innerHeight;
+  const dpr = devicePixelRatio || 1;
+  cv.width = Wd * dpr; cv.height = Hd * dpr; cv.style.width = Wd + 'px'; cv.style.height = Hd + 'px';
+  const c = cv.getContext('2d');
+  const L = SS.L, A = SS.art, K = SS.kit;
+  const sc = Math.min(Wd / L.W, Hd / L.H);
+  const ox = (Wd - L.W * sc) / 2, oy = (Hd - L.H * sc) / 2;
+  c.setTransform(dpr * sc, 0, 0, dpr * sc, dpr * ox, dpr * oy);
+  const rect = { x0: -ox / sc, y0: -oy / sc, x1: (Wd - ox) / sc, y1: (Hd - oy) / sc };
+  const t0 = performance.now();
+  A.world.paintBackground(c, biome, rect);
+  const tBg = performance.now() - t0;
+  // портал
+  c.save(); c.translate(L.portal.x, L.portal.y); c.scale(L.portal.s, L.portal.s); A.world.portalFrame(c); A.world.portalSwirl(c, 1.3); c.restore();
+  // мобы
+  const mobs = q.get('m') ? q.get('m').split(',') : ['goblin','slime','mushroom','wolf','bat','spider','orc','cultist','skeleton','wraith','imp','golem'];
+  const pts = [];
+  for (let i = 0; i < 26; i++) {
+    const a = -Math.PI + 0.35 + (i / 25) * (Math.PI - 0.7);
+    const f = i % 3 === 0 ? 1 : i % 3 === 1 ? 0.75 : 0.45;
+    const [bx, by] = L.barAt(a);
+    const x = L.portal.x + (bx - L.portal.x) * f, y = L.portal.y + (by - L.portal.y) * f - 4;
+    pts.push({ x, y, k: mobs[i % mobs.length] });
+  }
+  if (q.has('boss')) pts.push({ x: 200, y: 330, k: q.get('boss'), boss: true });
+  pts.sort((a, b) => a.y - b.y);
+  for (const p of pts) {
+    const def = p.boss ? A.bosses[p.k] : A.mobs[p.k];
+    const s = L.persp(p.y) * (p.boss ? 0.75 : 0.7);
+    c.save(); c.translate(p.x, p.y); c.scale(s, s);
+    c.fillStyle = 'rgba(20,10,30,.3)'; c.beginPath(); c.ellipse(0, 0, def.shadow || 16, (def.shadow || 16) * 0.32, 0, 0, Math.PI * 2); c.fill();
+    def.draw(c, 'walk', Math.random()); c.restore();
+  }
+  // барьер: стена и камни
+  const B = L.bar;
+  for (let i = 0; i <= 60; i++) {
+    const a0 = -Math.PI + (i / 60) * Math.PI, a1 = -Math.PI + ((i + 1) / 60) * Math.PI;
+    const [x0, y0] = L.barAt(a0), [x1, y1] = L.barAt(a1);
+    const h = 30 * L.persp(y0);
+    const g = c.createLinearGradient(0, y0 - h, 0, y0);
+    g.addColorStop(0, 'rgba(111,242,255,0)'); g.addColorStop(1, 'rgba(111,242,255,0.28)');
+    c.fillStyle = g; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.lineTo(x1, y1 - h); c.lineTo(x0, y0 - h); c.fill();
+  }
+  c.save(); c.globalCompositeOperation = 'lighter'; c.strokeStyle = 'rgba(150,250,255,0.7)'; c.lineWidth = 1.5; c.beginPath(); c.ellipse(B.cx, B.cy, B.rx, B.ry, 0, Math.PI, Math.PI * 2); c.stroke(); c.restore();
+  for (let i = 0; i <= 12; i++) {
+    const a = -Math.PI + (i / 12) * Math.PI; const [x, y] = L.barAt(a);
+    const s = L.persp(y) * 0.85; c.save(); c.translate(x, y); c.scale(s, s); A.world.pylon(c, i); c.restore();
+  }
+  // башня
+  const T = L.tower;
+  c.save(); c.translate(T.x, T.y); c.scale(T.s, T.s); A.world.tower(c, tier, 'back'); c.restore();
+  c.save(); c.translate(L.star.x, L.star.y); c.scale(T.s, T.s); A.world.star(c, 1.2, tier); c.restore();
+  const heroes = ['aria', 'brom', 'mirel', 'kaiden', 'zephyra', 'murlin'];
+  const drawHero = (i) => {
+    const sl = L.slots[i], def = A.heroes[heroes[i]];
+    c.save(); c.translate(sl.x, sl.y); c.scale(sl.flip ? -sl.s : sl.s, sl.s);
+    if (!sl.top) { c.fillStyle = 'rgba(20,10,30,.3)'; c.beginPath(); c.ellipse(0, 0, 20, 6, 0, 0, Math.PI * 2); c.fill(); }
+    def.draw(c, 'idle', 0.1 * i); c.restore();
+  };
+  for (let i = 4; i < 6; i++) drawHero(i);
+  c.save(); c.translate(T.x, T.y); c.scale(T.s, T.s); A.world.tower(c, tier, 'front'); c.restore();
+  for (let i = 0; i < 4; i++) drawHero(i);
+  document.title = 'ready bg=' + tBg.toFixed(0) + 'ms';
+  console.log('bg ms', tBg.toFixed(1));
+</script>
+</body>
+</html>

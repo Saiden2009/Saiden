@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="UTF-8"><title>Значки</title>
+<style>body{margin:0;background:#2b2440;color:#fff;font:11px sans-serif;display:flex;flex-wrap:wrap;gap:6px;padding:8px}div{text-align:center;width:72px}canvas{background:#3a3156;border-radius:10px}</style></head>
+<body>
+<script src="../js/core.js"></script><script src="../js/art-kit.js"></script><script src="../js/art-mobs.js"></script>
+<script src="../js/art-bosses.js"></script><script src="../js/art-heroes.js"></script><script src="../js/art-world.js"></script><script src="../js/art-fx.js"></script>
+<script>
+const F = SS.art.fx;
+for (const k of Object.keys(F.icons)) { const d = document.createElement('div'); const cv = F.iconCanvas(k, 64, 1); d.appendChild(cv); d.appendChild(document.createTextNode(k)); document.body.appendChild(d); }
+const sprites = { bolt: F.bolt, arrow: F.arrow, ball: F.ball, shard: F.shard, arcane: F.arcane, holy: F.holy, fireball: F.fireball, darkOrb: F.darkOrb, meteor: F.meteor, coin: F.coin, gem: F.gem, puffFire: F.puff.fire, puffIce: F.puff.ice, sparkGold: F.spark.gold, petal: F.ambient.petal, firefly: F.ambient.firefly, snow: F.ambient.snow, ember: F.ambient.ember, mote: F.ambient.mote, wisp: F.ambient.wisp };
+for (const [k, s] of Object.entries(sprites)) { const d = document.createElement('div'); const cv = document.createElement('canvas'); cv.width = s.box.w * 2; cv.height = s.box.h * 2; const c = cv.getContext('2d'); c.scale(2, 2); c.translate(s.box.ox, s.box.oy); try { s.draw(c, 1); } catch (e) { d.textContent = e.message; } d.appendChild(cv); d.appendChild(document.createTextNode(k)); document.body.appendChild(d); }
+const pc = document.createElement('div'); pc.style.width = '200px'; const cvp = document.createElement('canvas'); cvp.width = 400; cvp.height = 360; const c = cvp.getContext('2d'); c.scale(2, 2); c.translate(100, 160); SS.art.world.portalFrame(c); SS.art.world.portalSwirl(c, 0.5); pc.appendChild(cvp); document.body.appendChild(pc);
+const sc = document.createElement('div'); sc.style.width = '120px'; const cvs = document.createElement('canvas'); cvs.width = 240; cvs.height = 240; const c2 = cvs.getContext('2d'); c2.scale(2, 2); c2.translate(60, 60); SS.art.world.star(c2, 0.3, 4); sc.appendChild(cvs); document.body.appendChild(sc);
+</script></body></html>

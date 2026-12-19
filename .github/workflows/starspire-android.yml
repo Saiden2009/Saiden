@@ -1,0 +1,41 @@
+name: Starspire APK
+
+on:
+  push:
+    paths:
+      - 'starspire/**'
+      - '.github/workflows/starspire-android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Bundle the game into one HTML file
+        working-directory: starspire
+        run: node tools/build.mjs
+
+      - name: Build the APK
+        working-directory: starspire/android
+        run: ./gradlew --no-daemon assembleRelease
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: starspire-apk
+          path: starspire/android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error

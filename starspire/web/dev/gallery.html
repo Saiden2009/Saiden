@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Галерея спрайтов</title>
+<style>
+  body { margin: 0; background: #3b4a35; color: #fff; font: 14px sans-serif; }
+  .row { display: flex; align-items: flex-end; gap: 6px; padding: 8px 12px; border-bottom: 1px solid #0003; flex-wrap: wrap; }
+  .row b { width: 90px; flex: none; }
+  canvas { background: radial-gradient(ellipse at 50% 85%, #6c7f4f 0%, #4b5c3b 60%, #3b4a35 100%); border-radius: 6px; }
+</style>
+</head>
+<body>
+<div id="out"></div>
+<script src="../js/core.js"></script>
+<script src="../js/art-kit.js"></script>
+<script src="../js/art-mobs.js"></script>
+<script src="../js/art-bosses.js"></script>
+<script src="../js/art-heroes.js"></script>
+<script src="../js/art-world.js"></script>
+<script src="../js/art-fx.js"></script>
+<script>
+  const q = new URLSearchParams(location.search);
+  const scale = +(q.get('s') || 3);
+  const only = q.get('only') ? q.get('only').split(',') : null;
+  const set = q.get('set') || 'all';
+  const box = q.has('box');
+  const frames = +(q.get('f') || 0);
+  const out = document.getElementById('out');
+  function show(group, name, def) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = '<b>' + name + '</b>';
+    for (const [anim, n] of Object.entries(def.anims)) {
+      const cnt = frames || n;
+      for (let i = 0; i < cnt; i++) {
+        const cv = document.createElement('canvas');
+        const bw = def.box.w, bh = def.box.h;
+        const dpr = window.devicePixelRatio || 1;
+        cv.width = bw * scale * dpr; cv.height = bh * scale * dpr;
+        cv.style.width = bw * scale + 'px'; cv.style.height = bh * scale + 'px';
+        const c = cv.getContext('2d');
+        c.scale(scale * dpr, scale * dpr);
+        if (box) { c.strokeStyle = 'rgba(255,0,0,.6)'; c.lineWidth = 1 / scale; c.strokeRect(0, 0, bw, bh); }
+        c.translate(def.box.ox, def.box.oy);
+        c.fillStyle = 'rgba(0,0,0,.28)';
+        c.beginPath(); c.ellipse(0, 0, (def.shadow || 16), (def.shadow || 16) * 0.32, 0, 0, Math.PI * 2); c.fill();
+        def.draw(c, anim, i / n * (n / cnt));
+        row.appendChild(cv);
+      }
+    }
+    out.appendChild(row);
+  }
+  const groups = { mobs: SS.art.mobs || {}, bosses: SS.art.bosses || {}, heroes: SS.art.heroes || {} };
+  for (const [g, defs] of Object.entries(groups)) {
+    if (set !== 'all' && set !== g) continue;
+    for (const [name, def] of Object.entries(defs)) {
+      if (name[0] === '_' || !def.draw) continue;
+      if (only && !only.includes(name)) continue;
+      try { show(g, name, def); } catch (e) { const d = document.createElement('pre'); d.textContent = name + ': ' + e.stack; out.appendChild(d); }
+    }
+  }
+  document.title = 'ready';
+</script>
+</body>
+</html>
