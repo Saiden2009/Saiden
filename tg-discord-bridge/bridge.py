@@ -129,7 +129,7 @@ def escape(text):
 
 
 def unescape(text):
-    return re.sub(r"\\([^\w\s])", r"\1", text)
+    return re.sub(r"\\([^a-zA-Z0-9\s])", r"\1", text)
 
 
 def split_text(text, limit=TEXT_LIMIT):
